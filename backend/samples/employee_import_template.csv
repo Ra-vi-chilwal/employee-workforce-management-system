@@ -1,0 +1,3 @@
+employee_id,first_name,last_name,email,date_of_joining,department_code,position_code,manager_employee_id,employment_status
+EMP10001,Asha,Menon,asha.menon@example.com,2025-01-06,ENG-PLT,PLT-SWE-4,EMP00004,ACTIVE
+EMP10002,Karan,Joshi,karan.joshi@example.com,2025-02-03,ENG-APP,,EMP10001,ACTIVE

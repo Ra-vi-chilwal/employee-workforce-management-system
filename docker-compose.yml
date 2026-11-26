@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ewms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ewms}
+      POSTGRES_DB: ${POSTGRES_DB:-ewms}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ewms} -d ${POSTGRES_DB:-ewms}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Falls back to the local container when DATABASE_URL is not set (e.g. on a reviewer's clean machine)
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-ewms}:${POSTGRES_PASSWORD:-ewms}@db:5432/${POSTGRES_DB:-ewms}}
+      DATABASE_URL_DIRECT: ${DATABASE_URL_DIRECT:-}
+      JWT_SECRET: ${JWT_SECRET:-dev_only_secret_change_me}
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-Password@123}
+      PORT: 4000
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4000/api}
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

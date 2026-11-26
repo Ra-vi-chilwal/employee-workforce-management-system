@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+backend/uploads/*
+!backend/uploads/.gitkeep
+*.log
+.DS_Store
+.vscode/
+.idea/
+
+# Submission documents are emailed, not committed
+submission-docs/
