@@ -43,6 +43,22 @@ export function assertHeaders(headers: string[]) {
 
 const emailSchema = z.string().email();
 
+/**
+ * Accepts the ISO format plus the day-first formats spreadsheet apps write back when a CSV is
+ * opened and re-saved (Excel shows/saves dates in the OS regional format, e.g. 06-01-2025 or 6/1/2025).
+ * Day-first is assumed for non-ISO input. Returns a normalized 'YYYY-MM-DD' string, or null if the
+ * value is not a real calendar date in one of those formats.
+ */
+export function normalizeImportDate(value: string): string | null {
+  const v = value.trim();
+  const pad = (n: string) => n.padStart(2, '0');
+  let iso: string | null = null;
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(v);
+  if (m) iso = `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  else if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(v))) iso = `${m[3]}-${pad(m[2])}-${pad(m[1])}`;
+  return iso && isValidIsoDate(iso) ? iso : null;
+}
+
 /** Pure, per-row format validation. Collects ALL problems so the failed-row report is useful. */
 export function validateRow(raw: RawRow): { value: ImportRow | null; errors: string[] } {
   const get = (k: string) => String(raw[k] ?? '').trim();
@@ -63,9 +79,12 @@ export function validateRow(raw: RawRow): { value: ImportRow | null; errors: str
   if (!email) errors.push('email is required');
   else if (!emailSchema.safeParse(email).success || email.length > 254) errors.push(`email '${email}' is not a valid email address`);
 
-  const dateOfJoining = get('date_of_joining');
-  if (!dateOfJoining) errors.push('date_of_joining is required');
-  else if (!isValidIsoDate(dateOfJoining)) errors.push(`date_of_joining '${dateOfJoining}' must be a valid date in YYYY-MM-DD format`);
+  const rawDate = get('date_of_joining');
+  const dateOfJoining = rawDate ? normalizeImportDate(rawDate) : null;
+  if (!rawDate) errors.push('date_of_joining is required');
+  else if (!dateOfJoining) {
+    errors.push(`date_of_joining '${rawDate}' is not a valid date - use YYYY-MM-DD (e.g. 2025-01-06) or DD-MM-YYYY (e.g. 06-01-2025)`);
+  }
 
   const departmentCode = get('department_code');
   if (!departmentCode) errors.push('department_code is required');
@@ -85,7 +104,7 @@ export function validateRow(raw: RawRow): { value: ImportRow | null; errors: str
   if (errors.length) return { value: null, errors };
   return {
     value: {
-      employeeId, firstName, lastName, email, dateOfJoining, departmentCode, positionCode, managerEmployeeId,
+      employeeId, firstName, lastName, email, dateOfJoining: dateOfJoining!, departmentCode, positionCode, managerEmployeeId,
       employmentStatus: status as 'ACTIVE' | 'INACTIVE',
     },
     errors,

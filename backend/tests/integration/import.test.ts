@@ -66,7 +66,7 @@ describe('row-level validation and isolation', () => {
 
     const r = await results(id);
     expect(r[4]).toMatch(/FAILED: email 'not-an-email' is not a valid email/);
-    expect(r[5]).toMatch(/date_of_joining '2025-02-30' must be a valid date/);
+    expect(r[5]).toMatch(/date_of_joining '2025-02-30' is not a valid date/);
     expect(r[6]).toMatch(/first_name is required/);
     expect(r[7]).toMatch(/department_code 'NOPE' does not exist; position_code 'NOPOS' does not exist/);
     expect(r[8]).toMatch(/duplicate employee_id in file \(first seen at row 2\)/);

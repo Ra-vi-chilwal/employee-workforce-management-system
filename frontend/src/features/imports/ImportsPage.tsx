@@ -62,7 +62,7 @@ export function ImportsPage() {
           <p className="ant-upload-drag-icon"><InboxOutlined /></p>
           <p className="ant-upload-text">Click or drag a CSV / Excel file here</p>
           <p className="ant-upload-hint">
-            Columns: employee_id, first_name, last_name, email, date_of_joining (YYYY-MM-DD), department_code, position_code,
+            Columns: employee_id, first_name, last_name, email, date_of_joining (YYYY-MM-DD or DD-MM-YYYY), department_code, position_code,
             manager_employee_id, employment_status. Max {MAX_MB} MB. Rows already imported are skipped, so re-uploading is safe.
           </p>
         </Upload.Dragger>
