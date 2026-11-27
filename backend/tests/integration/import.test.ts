@@ -257,8 +257,9 @@ describe('bounded worker pool', () => {
     const id = await createJob([HEADER, 'S001,Slow,Batch,slow.batch@example.com,2025-01-06,ENG,,,ACTIVE'].join('\n'));
     const txStarts: Date[] = [];
     const wrapped: any[] = [];
-    const realConnect = pool.connect.bind(pool) as () => Promise<any>;
-    const spy = jest.spyOn(pool, 'connect').mockImplementation((async () => {
+    const realConnect = pool.connect.bind(pool) as (cb?: any) => any;
+    // Only the promise form (used by withTransaction) is slowed down; pool.query() uses the callback form.
+    const spy = jest.spyOn(pool, 'connect').mockImplementation(((cb?: any) => cb ? realConnect(cb) : (async () => {
       const client = await realConnect();
       const realQuery = client.query.bind(client);
       client.query = async (...args: any[]) => {
@@ -271,7 +272,7 @@ describe('bounded worker pool', () => {
       };
       wrapped.push(client);
       return client;
-    }) as any);
+    })()) as any);
     try {
       await processImportJob(id, { batchSize: 100 });
     } finally {

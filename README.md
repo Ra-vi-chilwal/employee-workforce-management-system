@@ -19,9 +19,18 @@ On start the backend applies migrations and seeds demo data (both idempotent), t
 
 **Database:** with no `.env` (or an empty `DATABASE_URL`), Compose starts its own PostgreSQL container. Setting `DATABASE_URL` (and `DATABASE_URL_DIRECT` for migrations) to a Neon connection string uses Neon instead.
 
+## Logging in
+
+1. Start the stack (see above) and wait for the backend to log that seeding is complete.
+2. Open http://localhost:5173.
+3. Sign in with any user from the table below. The password is the same for all of them:
+   - `Password@123` if you started without a `.env` file (the Compose default);
+   - otherwise the value of `SEED_USER_PASSWORD` in your `.env` (`change_me` if you copied `.env.example` unchanged).
+4. To see all features, start with **priya.sharma@ewms.local** (HR Administrator). Sign in as a Manager or Employee to see what those roles can and cannot do.
+
 ## Seeded users
 
-Every seeded user has the password set in `SEED_USER_PASSWORD` (Compose default: `Password@123`).
+Every seeded user has the password set in `SEED_USER_PASSWORD` (see **Logging in** above).
 
 | Role | Email | Notes |
 |---|---|---|
