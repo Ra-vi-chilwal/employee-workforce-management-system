@@ -226,9 +226,12 @@ class ImportRun {
         );
       }
     }
+    // clock_timestamp(), not now(): now() is the time the batch transaction STARTED. On a slow database a
+    // batch can run for minutes, and writing its start time would move the heartbeat into the past, making
+    // the job look stale and get re-queued while it is still running.
     await client.query(
       `UPDATE import_jobs SET processed_rows = processed_rows + $2, success_rows = success_rows + $3,
-              failed_rows = failed_rows + $4, skipped_rows = skipped_rows + $5, heartbeat_at = now()
+              failed_rows = failed_rows + $4, skipped_rows = skipped_rows + $5, heartbeat_at = clock_timestamp()
         WHERE id = $1`,
       [this.jobId, finalized, success, failed, skipped],
     );

@@ -236,4 +236,50 @@ describe('bounded worker pool', () => {
     await worker.stop();
     expect(processed).toEqual([id]);
   });
+
+  it('never re-queues and re-runs a job it is still running, even if its heartbeat looks stale', async () => {
+    const id = await createJob(`${HEADER}\n`);
+    let calls = 0;
+    const worker = new ImportWorkerPool(2, async (jobId) => {
+      calls++;
+      // Simulate a slow job whose heartbeat has fallen far behind.
+      await pool.query(`UPDATE import_jobs SET heartbeat_at = now() - interval '10 minutes' WHERE id = $1`, [jobId]);
+      await new Promise((r) => setTimeout(r, 400)); // many poll cycles (pollMs = 20)
+      await pool.query(`UPDATE import_jobs SET status = 'COMPLETED', finished_at = now() WHERE id = $1`, [jobId]);
+    }, 20, 60);
+    worker.start();
+    for (let i = 0; i < 50 && (await job(id)).status !== 'COMPLETED'; i++) await new Promise((r) => setTimeout(r, 20));
+    await worker.stop();
+    expect(calls).toBe(1);
+  });
+
+  it('a slow batch writes the current time as heartbeat, not the time its transaction started', async () => {
+    const id = await createJob([HEADER, 'S001,Slow,Batch,slow.batch@example.com,2025-01-06,ENG,,,ACTIVE'].join('\n'));
+    const txStarts: Date[] = [];
+    const wrapped: any[] = [];
+    const realConnect = pool.connect.bind(pool) as () => Promise<any>;
+    const spy = jest.spyOn(pool, 'connect').mockImplementation((async () => {
+      const client = await realConnect();
+      const realQuery = client.query.bind(client);
+      client.query = async (...args: any[]) => {
+        const res = await realQuery(...args);
+        if (args[0] === 'BEGIN') {
+          txStarts.push((await realQuery('SELECT now() AS t')).rows[0].t);
+          await new Promise((r) => setTimeout(r, 1500)); // the batch transaction is slow
+        }
+        return res;
+      };
+      wrapped.push(client);
+      return client;
+    }) as any);
+    try {
+      await processImportJob(id, { batchSize: 100 });
+    } finally {
+      spy.mockRestore();
+      for (const c of wrapped) delete c.query; // back to the prototype method
+    }
+    const j = await job(id);
+    expect(j.status).toBe('COMPLETED');
+    expect(j.heartbeat_at.getTime()).toBeGreaterThanOrEqual(txStarts[0].getTime() + 1400);
+  });
 });

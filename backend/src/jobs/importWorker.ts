@@ -18,6 +18,8 @@ export type JobProcessor = (jobId: string) => Promise<void>;
  */
 export class ImportWorkerPool {
   private running = 0;
+  /** Jobs this pool is running right now; never re-queued by this pool, however old their heartbeat looks. */
+  private readonly active = new Set<string>();
   private stopped = true;
   private filling = false;
   private timer: NodeJS.Timeout | null = null;
@@ -64,7 +66,9 @@ export class ImportWorkerPool {
       const jobId = await this.claim();
       if (!jobId) break;
       this.running++;
+      this.active.add(jobId);
       this.run(jobId).finally(() => {
+        this.active.delete(jobId);
         this.running--;
         this.kick();
       });
@@ -98,10 +102,13 @@ export class ImportWorkerPool {
   }
 
   private async requeueStale() {
+    // Our own running jobs are excluded: otherwise a stale-looking heartbeat would let this pool claim
+    // the same job a second time and run it twice in parallel.
     const { rowCount } = await pool.query(
       `UPDATE import_jobs SET status = 'QUEUED', worker_id = NULL
-        WHERE status = 'PROCESSING' AND heartbeat_at < now() - make_interval(secs => $1)`,
-      [this.staleAfterSec],
+        WHERE status = 'PROCESSING' AND heartbeat_at < now() - make_interval(secs => $1)
+          AND NOT (id = ANY($2::uuid[]))`,
+      [this.staleAfterSec, [...this.active]],
     );
     if (rowCount) logger.warn({ count: rowCount }, 're-queued stale import jobs');
   }
