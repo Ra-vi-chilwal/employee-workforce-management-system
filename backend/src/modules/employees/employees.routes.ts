@@ -16,14 +16,12 @@ api.get('/', {
   query: ListEmployeesQuery, response: pageSchema(EmployeeSchema),
 }, async (req) => svc.listEmployees(currentUser(req), req.query as any));
 
-// /me routes are declared before /:id so "me" is never parsed as an id.
 api.get('/me', { summary: 'My own profile', response: EmployeeSchema },
   async (req) => svc.getEmployee(currentUser(req), currentUser(req).employeeId));
 
 api.patch('/me', {
   summary: 'Update my self-service fields',
   description: 'Allowed: phone, homeAddress, personalEmail, emergencyContactName, emergencyContactPhone. Any other field -> 422 FIELD_NOT_EDITABLE.',
-  // The editable-field check runs BEFORE schema validation so the error names the forbidden fields.
   before: [(req, _res, next) => { try { svc.assertOnlySelfServiceFields(req.body); next(); } catch (e) { next(e); } }],
   body: SelfUpdateSchema, response: EmployeeSchema, errors: [401, 422],
 }, async (req) => svc.updateSelf(currentUser(req), req.body));

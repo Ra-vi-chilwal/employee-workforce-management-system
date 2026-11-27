@@ -9,41 +9,16 @@ import { countWorkingDays } from '../../common/workingDays';
 import { toPage } from '../../common/validation';
 import { Roles, type AuthUser } from '../../common/roles';
 
-/*
- * WORKFLOW MODEL
- * --------------
- * approval_workflows / approval_workflow_steps hold the CONFIGURATION (versioned; one active version).
- * On submission the active version's steps are COPIED into leave_request_steps - the request's own
- * workflow instance. Later configuration changes create a new version and never touch in-flight
- * requests, which finish on the steps they started with.
- *
- * Step statuses: WAITING -> PENDING -> APPROVED | REJECTED, or SKIPPED (condition not met / no manager),
- *                CANCELLED (request cancelled or rejected earlier).
- * leave_requests.current_step_order points at the single PENDING step while the request is PENDING.
- *
- * CONCURRENCY
- * -----------
- * Every action locks the leave_requests row (SELECT ... FOR UPDATE) and then re-validates status and
- * current step. Two approvers clicking at the same moment are serialized: the second sees the step
- * already acted on and gets 409. Balance changes lock the leave_balances row, and the table's CHECK
- * (used + pending <= allocated) plus the EXCLUDE constraint on overlapping dates are last-line guarantees.
- */
-
 type StepRow = {
   id: number; step_order: number; name: string; approver_type: string; approver_role: string | null;
   assigned_employee_id: number | null; status: string;
 };
-
-// ---------------------------------------------------------------------------------------
-// Leave types & balances
-// ---------------------------------------------------------------------------------------
 
 export async function listLeaveTypes() {
   const { rows } = await pool.query('SELECT id, code, name, annual_allocation FROM leave_types WHERE is_active ORDER BY id');
   return rows.map((r) => ({ id: r.id, code: r.code, name: r.name, annualAllocation: r.annual_allocation }));
 }
 
-/** Balance rows are created lazily (from the type's annual allocation) the first time a year is touched. */
 async function ensureBalances(db: Db, employeeId: number, year: number) {
   await db.query(
     `INSERT INTO leave_balances (employee_id, leave_type_id, year, allocated)
@@ -74,10 +49,6 @@ export async function getBalances(user: AuthUser, employeeId: number | undefined
   };
 }
 
-// ---------------------------------------------------------------------------------------
-// Submission
-// ---------------------------------------------------------------------------------------
-
 export async function applyLeave(
   user: AuthUser,
   input: { leaveTypeId: number; startDate: string; endDate: string; reason: string },
@@ -91,7 +62,6 @@ export async function applyLeave(
       const { rows: [type] } = await client.query('SELECT id, name FROM leave_types WHERE id = $1 AND is_active', [input.leaveTypeId]);
       if (!type) throw new BusinessRuleError('Unknown or inactive leave type', 'INVALID_LEAVE_TYPE');
 
-      // 1. Balance: lock the row so concurrent submissions see each other's pending days.
       await ensureBalances(client, user.employeeId, year);
       const { rows: [bal] } = await client.query(
         `SELECT allocated, used, pending FROM leave_balances
@@ -107,7 +77,6 @@ export async function applyLeave(
         );
       }
 
-      // 2. Overlap with own pending/approved requests (friendly message; the EXCLUDE constraint is the guarantee).
       const { rows: overlap } = await client.query(
         `SELECT id, start_date, end_date, status FROM leave_requests
           WHERE employee_id = $1 AND status IN ('PENDING', 'APPROVED')
@@ -123,7 +92,6 @@ export async function applyLeave(
         );
       }
 
-      // 3. Snapshot the active workflow into this request.
       const { rows: [wf] } = await client.query(`SELECT id FROM approval_workflows WHERE code = 'LEAVE' AND is_active`);
       if (!wf) throw new BusinessRuleError('No active leave approval workflow is configured', 'NO_ACTIVE_WORKFLOW');
       const { rows: configSteps } = await client.query(
@@ -166,7 +134,6 @@ export async function applyLeave(
           [user.employeeId, input.leaveTypeId, year, days],
         );
       } else {
-        // Every step was skipped by its condition -> auto-approved.
         await client.query(`UPDATE leave_requests SET status = 'APPROVED', decided_at = now() WHERE id = $1`, [req.id]);
         await client.query(
           'UPDATE leave_balances SET used = used + $4, updated_at = now() WHERE employee_id = $1 AND leave_type_id = $2 AND year = $3',
@@ -193,13 +160,6 @@ interface PlannedStep {
   assignedEmployeeId: number | null; status: 'PENDING' | 'WAITING' | 'SKIPPED'; note: string | null;
 }
 
-/**
- * Turns the configured steps into this request's concrete steps.
- *  - min_leave_days: step only applies when the request is at least that many working days (else SKIPPED).
- *  - REPORTING_MANAGER: assigned to the requester's direct, active manager.
- *    No manager -> SKIPPED if a later step still applies (someone still approves), otherwise
- *    routed to HR (approver_role = HR_ADMIN) so the request is never approved without review.
- */
 export function planSteps(
   config: { step_order: number; name: string; approver_type: string; approver_role: string | null; min_leave_days: number | null }[],
   days: number,
@@ -239,10 +199,6 @@ export function planSteps(
   return steps;
 }
 
-// ---------------------------------------------------------------------------------------
-// Approve / reject / cancel
-// ---------------------------------------------------------------------------------------
-
 function canActOnStep(user: AuthUser, step: StepRow): boolean {
   if (step.approver_type === 'REPORTING_MANAGER') return step.assigned_employee_id === user.employeeId;
   return step.approver_role === user.role;
@@ -255,7 +211,6 @@ export async function actOnLeave(
   input: { comment?: string; stepOrder?: number },
 ) {
   await withTransaction(async (client) => {
-    // Lock the request: all actions on one request are serialized from here on.
     const { rows: [req] } = await client.query('SELECT * FROM leave_requests WHERE id = $1 FOR UPDATE', [requestId]);
     if (!req) throw new NotFoundError('Leave request');
     if (req.employee_id === user.employeeId) {
@@ -314,14 +269,12 @@ export async function actOnLeave(
   return getLeaveRequest(user, requestId, { skipAccessCheck: true });
 }
 
-/** Moves a PENDING request to a final status and settles the balance. */
 async function finalize(client: PoolClient, req: any, status: 'APPROVED' | 'REJECTED' | 'CANCELLED', year: number) {
   await client.query(
     `UPDATE leave_requests SET status = $2, current_step_order = NULL, decided_at = now(), version = version + 1, updated_at = now()
       WHERE id = $1`,
     [req.id, status],
   );
-  // pending -> used on approval; pending released on rejection/cancellation.
   await client.query(
     `UPDATE leave_balances
         SET pending = pending - $4,
@@ -348,14 +301,6 @@ export async function cancelLeave(user: AuthUser, requestId: number, reason?: st
   return getLeaveRequest(user, requestId);
 }
 
-// ---------------------------------------------------------------------------------------
-// Hooks used by employee deactivation
-// ---------------------------------------------------------------------------------------
-
-/**
- * A deactivated employee can no longer approve. Their open (PENDING/WAITING) manager steps move to
- * `replacementManagerId` (their own manager) or, if there is none / it would be the requester, to HR.
- */
 export async function reassignApprovalsOf(client: PoolClient, deactivatedId: number, replacementManagerId: number | null, actorId: number | null) {
   const { rows } = await client.query(
     `SELECT s.id, s.step_order, s.leave_request_id, r.employee_id AS requester_id
@@ -380,7 +325,6 @@ export async function reassignApprovalsOf(client: PoolClient, deactivatedId: num
   return rows.length;
 }
 
-/** A deactivated employee's own pending requests are cancelled and their pending days released. */
 export async function cancelPendingRequestsOf(client: PoolClient, employeeId: number, actorId: number | null) {
   const { rows } = await client.query(
     `SELECT * FROM leave_requests WHERE employee_id = $1 AND status = 'PENDING' FOR UPDATE`,
@@ -396,10 +340,6 @@ export async function cancelPendingRequestsOf(client: PoolClient, employeeId: nu
   }
   return rows.length;
 }
-
-// ---------------------------------------------------------------------------------------
-// Reads
-// ---------------------------------------------------------------------------------------
 
 async function history(
   db: Db, requestId: number, stepOrder: number | null, actorId: number | null,
@@ -445,7 +385,6 @@ const toSummary = (r: any) => ({
   decidedAt: r.decided_at ? r.decided_at.toISOString() : null,
 });
 
-/** Who may see a request: requester, HR, requester's manager chain (Manager role), or anyone who is/was an approver on it. */
 async function assertCanViewRequest(user: AuthUser, req: any) {
   if (user.role === Roles.HR_ADMIN || req.employee_id === user.employeeId) return;
   if (user.role === Roles.MANAGER && (await isInTeam(pool, user.employeeId, req.employee_id))) return;
@@ -522,7 +461,6 @@ export async function listLeaveRequests(
       where.push(`r.employee_id = ${p(user.employeeId)}`);
       break;
     case 'assigned': {
-      // Requests where I am/was an approver, plus pending role-based steps I'm eligible for.
       const me = p(user.employeeId);
       const role = p(user.role);
       where.push(`r.employee_id <> ${me} AND EXISTS (
@@ -532,7 +470,7 @@ export async function listLeaveRequests(
       break;
     }
     case 'team':
-      if (user.role === Roles.HR_ADMIN) break; // HR's "team" is everyone
+      if (user.role === Roles.HR_ADMIN) break;
       if (user.role !== Roles.MANAGER) throw new ForbiddenError('Only managers can view team leave');
       cte = `WITH RECURSIVE ${teamCte(p(user.employeeId))}`;
       where.push('r.employee_id IN (SELECT id FROM team)');
@@ -554,7 +492,6 @@ export async function listLeaveRequests(
   return toPage(rows.map(toSummary), rows[0]?.total ?? 0, q.page, q.pageSize);
 }
 
-/** Pending steps the current user can act on right now. */
 export async function approvalInbox(user: AuthUser) {
   const { rows } = await pool.query(
     `${REQUEST_SELECT}

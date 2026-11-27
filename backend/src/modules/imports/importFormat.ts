@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { isValidIsoDate } from '../../common/validation';
 
-/** File layout (CSV header row / first row of the first Excel sheet). Header names are case-insensitive. */
 export const IMPORT_COLUMNS = [
   'employee_id',
   'first_name',
@@ -43,12 +42,6 @@ export function assertHeaders(headers: string[]) {
 
 const emailSchema = z.string().email();
 
-/**
- * Accepts the ISO format plus the day-first formats spreadsheet apps write back when a CSV is
- * opened and re-saved (Excel shows/saves dates in the OS regional format, e.g. 06-01-2025 or 6/1/2025).
- * Day-first is assumed for non-ISO input. Returns a normalized 'YYYY-MM-DD' string, or null if the
- * value is not a real calendar date in one of those formats.
- */
 export function normalizeImportDate(value: string): string | null {
   const v = value.trim();
   const pad = (n: string) => n.padStart(2, '0');
@@ -59,7 +52,6 @@ export function normalizeImportDate(value: string): string | null {
   return iso && isValidIsoDate(iso) ? iso : null;
 }
 
-/** Pure, per-row format validation. Collects ALL problems so the failed-row report is useful. */
 export function validateRow(raw: RawRow): { value: ImportRow | null; errors: string[] } {
   const get = (k: string) => String(raw[k] ?? '').trim();
   const errors: string[] = [];

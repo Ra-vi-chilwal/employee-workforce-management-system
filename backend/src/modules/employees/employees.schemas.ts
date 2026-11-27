@@ -1,13 +1,8 @@
 import { z } from '../../common/openapi';
 import { isoDate, optionalText, PaginationQuery } from '../../common/validation';
 
-/**
- * Restricted personal fields: returned to HR and to the employee themself, but NEVER to a Manager
- * viewing a team member (they are stripped server-side, not hidden in the UI).
- */
 export const RESTRICTED_FIELDS = ['homeAddress', 'dateOfBirth', 'personalEmail', 'emergencyContactName', 'emergencyContactPhone'] as const;
 
-/** Fields an employee may change on their own record via PATCH /employees/me. Anything else -> 422. */
 export const SELF_SERVICE_FIELDS = ['phone', 'homeAddress', 'personalEmail', 'emergencyContactName', 'emergencyContactPhone'] as const;
 
 const ROLE = z.enum(['HR_ADMIN', 'MANAGER', 'EMPLOYEE']);

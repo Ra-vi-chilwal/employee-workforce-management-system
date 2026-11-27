@@ -31,7 +31,6 @@ const JOB_SELECT = `
   SELECT j.*, e.first_name || ' ' || e.last_name AS uploaded_by
     FROM import_jobs j JOIN employees e ON e.id = j.created_by`;
 
-/** Stores the upload (already on disk via multer) as a QUEUED job and nudges the worker pool. */
 export async function createImportJob(file: Express.Multer.File | undefined, actorId: number) {
   if (!file) throw new ValidationError('A file is required (form field "file")');
   if (file.size === 0) {
@@ -82,10 +81,6 @@ export async function listRowResults(id: string, page: number, pageSize: number,
   );
 }
 
-/**
- * Failed-row report: the original columns (so the file can be corrected and re-uploaded as-is - the
- * extra columns are ignored on import) plus row_number, outcome and error_reason.
- */
 export async function failedRowsCsv(id: string, includeSkipped: boolean) {
   const job = await getImportJob(id);
   const { rows } = await pool.query(

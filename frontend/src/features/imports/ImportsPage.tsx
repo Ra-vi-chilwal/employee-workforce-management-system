@@ -22,7 +22,6 @@ export function ImportsPage() {
     queryKey: ['imports', page],
     queryFn: () => importsApi.list({ page, pageSize: 10 }),
     placeholderData: keepPreviousData,
-    // Poll while any job is still queued/processing; stop once everything has finished.
     refetchInterval: (q) => (q.state.data?.items.some(isActive) ? 1500 : false),
   });
 

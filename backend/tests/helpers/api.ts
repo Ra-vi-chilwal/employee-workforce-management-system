@@ -6,7 +6,6 @@ import { tokenFor } from './testDb';
 
 export const app: Express = createApp();
 
-/** Small authenticated client: as(token).get('/api/...') */
 export function as(token: string) {
   const auth = (r: request.Test) => r.set('Authorization', `Bearer ${token}`);
   return {
@@ -28,7 +27,6 @@ export async function idOf(table: 'employees' | 'departments' | 'positions', cod
   return rows[0].id;
 }
 
-/** Insert N plain active employees directly (fast fixture for concurrency tests). */
 export async function insertEmployees(n: number, prefix: string): Promise<number[]> {
   const { rows: [dept] } = await pool.query(`SELECT id FROM departments WHERE code = 'ENG'`);
   const ids: number[] = [];

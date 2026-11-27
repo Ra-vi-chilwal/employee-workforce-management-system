@@ -56,7 +56,7 @@ function Editor({ workflow }: { workflow: Workflow }) {
       })),
     }),
     onSuccess: (wf) => { qc.invalidateQueries({ queryKey: ['workflow'] }); message.success(`Saved as version ${wf.version}`); },
-    onError: (err) => message.error(errorMessage(err)), // 409 STALE_VERSION if another admin saved first
+    onError: (err) => message.error(errorMessage(err)),
   });
 
   return (

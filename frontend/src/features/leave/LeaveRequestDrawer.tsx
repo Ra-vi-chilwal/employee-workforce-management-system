@@ -10,7 +10,6 @@ const STEP_STATUS: Record<string, 'wait' | 'process' | 'finish' | 'error'> = {
   WAITING: 'wait', PENDING: 'process', APPROVED: 'finish', REJECTED: 'error', SKIPPED: 'wait', CANCELLED: 'wait',
 };
 
-/** Request detail: workflow steps, audit history, and approve/reject/cancel actions where allowed. */
 export function LeaveRequestDrawer({ id, onClose }: { id: number; onClose: () => void }) {
   const detail = useQuery({ queryKey: ['leave-request', id], queryFn: () => leaveApi.get(id) });
   return (
@@ -33,7 +32,7 @@ function Detail({ request: r }: { request: LeaveDetail }) {
   };
   const onError = (err: unknown) => {
     message.error(errorMessage(err));
-    qc.invalidateQueries({ queryKey: ['leave-request', r.id] }); // e.g. 409: someone acted first - show current state
+    qc.invalidateQueries({ queryKey: ['leave-request', r.id] });
   };
   const approve = useMutation({ mutationFn: () => leaveApi.approve(r.id, r.currentStep?.stepOrder, comment), onSuccess: (u) => { refresh(u); message.success('Approved'); }, onError });
   const reject = useMutation({ mutationFn: () => leaveApi.reject(r.id, comment, r.currentStep?.stepOrder), onSuccess: (u) => { refresh(u); message.success('Rejected'); }, onError });

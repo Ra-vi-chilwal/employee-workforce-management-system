@@ -128,7 +128,6 @@ function AssignModal({ position, onClose }: { position: Position; onClose: () =>
       message.success('Assigned');
       onClose();
     },
-    // 409 POSITION_OCCUPIED when another HR admin assigned it first
     onError: (err) => { if (!applyFieldErrors(form, err)) message.error(errorMessage(err)); qc.invalidateQueries({ queryKey: ['positions'] }); },
   });
   return (

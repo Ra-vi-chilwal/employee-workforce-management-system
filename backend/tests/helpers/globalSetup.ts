@@ -2,10 +2,6 @@ import path from 'path';
 import dotenv from 'dotenv';
 import { migrate } from '../../src/db/migrator';
 
-/**
- * Runs once before the whole test suite: migrates the TEST database.
- * Refuses to run against the main database, because tests truncate tables.
- */
 export default async function globalSetup() {
   dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
   const testUrl = process.env.TEST_DATABASE_URL;

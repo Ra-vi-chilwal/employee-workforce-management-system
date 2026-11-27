@@ -12,7 +12,6 @@ import { assignPositionInTx, endActiveAssignmentOfEmployee } from '../positions/
 import { cancelPendingRequestsOf, reassignApprovalsOf } from '../leave/leave.service';
 import { RESTRICTED_FIELDS, SELF_SERVICE_FIELDS, SORTABLE } from './employees.schemas';
 
-/** camelCase API field -> column, for every field that can be written through PATCH. */
 const COLUMN: Record<string, string> = {
   firstName: 'first_name',
   lastName: 'last_name',
@@ -83,16 +82,6 @@ async function assertActiveDepartment(db: Db, departmentId: number) {
   if (!rows[0].is_active) throw new BusinessRuleError('Department is inactive', 'INVALID_DEPARTMENT');
 }
 
-// ---------------------------------------------------------------------------------------
-// Reads
-// ---------------------------------------------------------------------------------------
-
-/**
- * Role-scoped listing with server-side search, filter, sort and pagination.
- *   HR       -> whole organization
- *   Manager  -> themself + direct and indirect reports
- *   Employee -> only their own record
- */
 export async function listEmployees(
   user: AuthUser,
   q: { q?: string; departmentId?: number; status?: string; sortBy: keyof typeof SORTABLE; sortDir: 'asc' | 'desc'; page: number; pageSize: number },
@@ -111,7 +100,6 @@ export async function listEmployees(
   }
   if (q.q) {
     params.push(`%${q.q}%`);
-    // Matches the trigram GIN index expression employees_search_trgm_idx.
     where.push(`(e.first_name || ' ' || e.last_name || ' ' || e.email || ' ' || e.employee_code) ILIKE $${params.length}`);
   }
   if (q.departmentId) { params.push(q.departmentId); where.push(`e.department_id = $${params.length}`); }
@@ -127,7 +115,6 @@ export async function listEmployees(
     params,
   );
   const view: EmployeeView = user.role === Roles.MANAGER ? 'MANAGER' : 'FULL';
-  // A manager sees their own record in full.
   const items = rows.map((r) => toEmployeeDto(r, r.id === user.employeeId ? 'FULL' : view));
   return toPage(items, rows[0]?.total ?? 0, q.page, q.pageSize);
 }
@@ -147,10 +134,6 @@ export async function getAuditTrail(id: number) {
   );
   return rows.map((r) => ({ id: r.id, action: r.action, changes: r.changes, actor: r.actor_name, at: r.created_at.toISOString() }));
 }
-
-// ---------------------------------------------------------------------------------------
-// Writes (HR)
-// ---------------------------------------------------------------------------------------
 
 export async function createEmployee(actor: AuthUser, input: any) {
   if (input.employmentStatus === 'INACTIVE' && (input.positionId || input.account)) {
@@ -195,7 +178,7 @@ export async function createEmployee(actor: AuthUser, input: any) {
 export async function updateEmployee(actor: AuthUser, id: number, input: any) {
   try {
     await withTransaction(async (client) => {
-      if (input.managerId !== undefined) await lockHierarchy(client); // lock order: hierarchy lock, then rows
+      if (input.managerId !== undefined) await lockHierarchy(client);
 
       const { rows: [current] } = await client.query('SELECT * FROM employees WHERE id = $1 FOR UPDATE', [id]);
       if (!current) throw new NotFoundError('Employee');
@@ -209,7 +192,6 @@ export async function updateEmployee(actor: AuthUser, id: number, input: any) {
         await assertActiveDepartment(client, input.departmentId);
       }
 
-      // Plain column updates.
       const before: Record<string, unknown> = {};
       const after: Record<string, unknown> = {};
       const sets: string[] = [];
@@ -258,10 +240,6 @@ export async function updateEmployee(actor: AuthUser, id: number, input: any) {
   return toEmployeeDto(await loadEmployeeRow(pool, id), 'FULL');
 }
 
-/**
- * Self-service: only SELF_SERVICE_FIELDS. Any other key is rejected with 422 FIELD_NOT_EDITABLE
- * (checked here explicitly so the message names the offending fields).
- */
 export function assertOnlySelfServiceFields(body: Record<string, unknown>) {
   const forbidden = Object.keys(body ?? {}).filter((k) => !(SELF_SERVICE_FIELDS as readonly string[]).includes(k));
   if (forbidden.length) {
@@ -290,15 +268,6 @@ export async function updateSelf(user: AuthUser, input: Record<string, unknown>)
   return toEmployeeDto(await loadEmployeeRow(pool, user.employeeId), 'FULL');
 }
 
-/**
- * Deactivation is a soft delete, done atomically:
- *  1. direct reports move up to the deactivated employee's own manager (or become top-level);
- *  2. the active position assignment is ended today (history kept);
- *  3. open approval steps assigned to them are re-routed to their manager, or to HR;
- *  4. their own pending leave requests are cancelled and pending days released;
- *  5. status -> INACTIVE: login is refused and existing tokens stop working immediately.
- * Leave history, assignments and approval history are all preserved.
- */
 export async function deactivateEmployee(actor: AuthUser, id: number) {
   if (id === actor.employeeId) throw new BusinessRuleError('You cannot deactivate your own account', 'SELF_DEACTIVATION');
 
@@ -342,7 +311,6 @@ export async function activateEmployee(actor: AuthUser, id: number) {
     if (!emp) throw new NotFoundError('Employee');
     if (emp.employment_status === 'ACTIVE') throw new ConflictError('Employee is already active', 'ALREADY_ACTIVE');
     await assertActiveDepartment(client, emp.department_id);
-    // Keep the old manager only if they are still active.
     await client.query(
       `UPDATE employees e SET employment_status = 'ACTIVE', deactivated_at = NULL, version = version + 1, updated_at = now(),
               manager_id = CASE WHEN EXISTS (SELECT 1 FROM employees m WHERE m.id = e.manager_id AND m.employment_status = 'ACTIVE')

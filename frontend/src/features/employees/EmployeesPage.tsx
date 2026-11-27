@@ -16,7 +16,6 @@ const SORT_KEYS: Record<string, string> = {
   employeeCode: 'employeeCode', name: 'firstName', email: 'email', department: 'department', dateOfJoining: 'dateOfJoining',
 };
 
-/** HR: organization-wide management. Manager: read-only team directory (the API scopes the rows). */
 export function EmployeesPage({ mode }: { mode: 'hr' | 'team' }) {
   const { hasRole } = useAuth();
   const isHr = hasRole('HR_ADMIN') && mode === 'hr';

@@ -19,14 +19,13 @@ import { importsRouter } from './modules/imports/imports.routes';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(helmet({ contentSecurityPolicy: false })); // CSP off so Swagger UI's inline assets load
+  app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cors({ origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(','), exposedHeaders: ['Content-Disposition'] }));
   app.use(express.json({ limit: '1mb' }));
   if (env.NODE_ENV !== 'test') app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 
-  // Every router authenticates its own endpoints (see ApiRouter); only /auth/login is public.
   app.use('/api/auth', authRouter);
   app.use('/api/departments', departmentsRouter);
   app.use('/api/positions', positionsRouter);

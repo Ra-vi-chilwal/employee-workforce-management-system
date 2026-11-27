@@ -6,23 +6,6 @@ import { assertCanViewEmployee } from '../../common/access';
 import { writeEmployeeAudit } from '../../common/audit';
 import { Roles, type AuthUser } from '../../common/roles';
 
-/**
- * CYCLE DETECTION
- * ---------------
- * Setting manager(E) = M creates a cycle iff E is already an ancestor of M (or E = M).
- * So we walk UP the chain from M with a recursive CTE (O(depth), uses employees_manager_idx / PK)
- * and check whether E appears. This covers:
- *   self     A -> A            (E = M)
- *   direct   A -> B, B -> A    (E is M's manager)
- *   indirect A -> B -> C -> A  (E is a further ancestor of M)
- *
- * RACE SAFETY
- * -----------
- * Two individually-valid concurrent changes can jointly form a cycle (T1: A->B while T2: B->A;
- * each checks a snapshot where the other hasn't happened). All reporting-line changes therefore
- * take a transaction-scoped advisory lock first, so validation + update run one at a time.
- * Reporting changes are rare admin actions, so a global lock costs nothing in practice.
- */
 export async function lockHierarchy(client: PoolClient) {
   await client.query('SELECT pg_advisory_xact_lock($1)', [LOCKS.REPORTING_HIERARCHY]);
 }
@@ -34,7 +17,7 @@ export async function assertValidManager(client: PoolClient, employeeId: number 
   const { rows: [manager] } = await client.query('SELECT id, employment_status FROM employees WHERE id = $1', [managerId]);
   if (!manager) throw new BusinessRuleError('Manager does not exist', 'INVALID_MANAGER');
   if (manager.employment_status !== 'ACTIVE') throw new BusinessRuleError('Only active employees can be assigned as managers', 'INACTIVE_MANAGER');
-  if (employeeId === null) return; // a brand-new employee has no reports, so it cannot close a loop
+  if (employeeId === null) return;
 
   const { rows } = await client.query(
     `WITH RECURSIVE chain(id, depth) AS (
@@ -55,7 +38,6 @@ export async function assertValidManager(client: PoolClient, employeeId: number 
   }
 }
 
-/** Set/clear the manager inside the caller's transaction (caller must hold the hierarchy lock). */
 export async function setManagerInTx(client: PoolClient, employeeId: number, managerId: number | null, actorId: number | null) {
   const { rows: [emp] } = await client.query('SELECT manager_id FROM employees WHERE id = $1 FOR UPDATE', [employeeId]);
   if (!emp) throw new NotFoundError('Employee');
@@ -71,10 +53,6 @@ export async function changeManager(employeeId: number, managerId: number | null
     await setManagerInTx(client, employeeId, managerId, actorId);
   });
 }
-
-// ---------------------------------------------------------------------------------------
-// Read APIs
-// ---------------------------------------------------------------------------------------
 
 export interface OrgNode {
   id: number;
@@ -119,7 +97,6 @@ function buildForest(nodes: OrgNode[], rootIds?: Set<number>): OrgNode[] {
   return roots;
 }
 
-/** Only HR or the manager themself (or someone above them) may browse someone's subtree. */
 async function assertCanSeeTeamOf(user: AuthUser, employeeId: number) {
   const view = await assertCanViewEmployee(pool, user, employeeId);
   if (user.role === Roles.EMPLOYEE && user.employeeId !== employeeId) throw new ForbiddenError();
@@ -136,7 +113,6 @@ export async function directReports(user: AuthUser, managerId: number) {
   return rows.map(toNode);
 }
 
-/** Full subtree (all descendants) as a nested tree, via one recursive CTE. */
 export async function reportingTree(user: AuthUser, managerId: number) {
   await assertCanSeeTeamOf(user, managerId);
   const { rows } = await pool.query(
@@ -153,7 +129,6 @@ export async function reportingTree(user: AuthUser, managerId: number) {
   return buildForest(nodes, new Set([managerId]))[0];
 }
 
-/** Chain of managers from the employee up to the top (employee first). */
 export async function reportingLine(user: AuthUser, employeeId: number) {
   await assertCanViewEmployee(pool, user, employeeId);
   const { rows } = await pool.query(
@@ -170,12 +145,6 @@ export async function reportingLine(user: AuthUser, employeeId: number) {
   return rows.map(toNode);
 }
 
-/**
- * Role-scoped organization chart:
- *  HR       -> whole organization (active employees) as a forest
- *  Manager  -> their own subtree
- *  Employee -> their reporting line (chain of managers), as a single branch
- */
 export async function orgChart(user: AuthUser, includeInactive = false) {
   if (user.role === Roles.HR_ADMIN) {
     const { rows } = await pool.query(
@@ -188,7 +157,6 @@ export async function orgChart(user: AuthUser, includeInactive = false) {
     return [await reportingTree(user, user.employeeId)];
   }
   const line = await reportingLine(user, user.employeeId);
-  // Turn [self, manager, grand-manager...] into a single nested branch rooted at the top.
   let branch: OrgNode | null = null;
   for (const node of line) {
     node.children = branch ? [branch] : [];

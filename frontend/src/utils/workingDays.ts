@@ -1,4 +1,3 @@
-/** Client-side preview only; the server's count is authoritative. Mon-Fri, inclusive. */
 export function countWorkingDays(start: string, end: string): number {
   const s = Date.parse(`${start}T00:00:00Z`);
   const e = Date.parse(`${end}T00:00:00Z`);

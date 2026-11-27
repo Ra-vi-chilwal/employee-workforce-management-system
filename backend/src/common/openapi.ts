@@ -3,10 +3,6 @@ import { z } from 'zod';
 
 extendZodWithOpenApi(z);
 
-/**
- * Single registry: every module registers its routes + zod schemas here, so the Swagger
- * document is generated from the same schemas that validate requests.
- */
 export const registry = new OpenAPIRegistry();
 
 export const bearerAuth = registry.registerComponent('securitySchemes', 'bearerAuth', {
@@ -26,7 +22,6 @@ export const ErrorResponseSchema = registry.register(
   }),
 );
 
-/** Standard error responses to attach to a route definition. */
 export function errorResponses(...statuses: number[]) {
   const descriptions: Record<number, string> = {
     400: 'Bad request',

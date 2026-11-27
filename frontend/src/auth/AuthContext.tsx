@@ -26,7 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   useEffect(() => {
-    setUnauthorizedHandler(logout); // expired token / deactivated account -> back to login
+    setUnauthorizedHandler(logout);
     if (!tokenStore.get()) {
       setLoading(false);
       return;

@@ -5,37 +5,6 @@ import { logger } from '../../common/logger';
 import { ImportFileError, validateRow, type ImportRow, type RawRow } from './importFormat';
 import { countRows, readRows, type SourceRow } from './parsers/rowReader';
 
-/*
- * BULK IMPORT PIPELINE (one job)
- * ------------------------------
- *  Pass 1  Stream the file in batches of IMPORT_BATCH_SIZE rows. Per batch:
- *            a) format-validate every row (all errors collected per row);
- *            b) in-file duplicates: employee_id / email already seen earlier in the file -> FAILED
- *               (only the keys are kept in memory, not the rows);
- *            c) department / position codes checked against a small in-memory reference cache;
- *            d) ONE query finds existing employees for the batch's ids/emails:
- *                 same id + same email  -> SKIPPED  (re-upload of an already-imported row: idempotent retry)
- *                 same id, other email  -> FAILED   (conflicting duplicate)
- *                 email used by other id-> FAILED
- *            e) manager_employee_id: must be an ACTIVE existing employee. If it isn't in the DB yet it may be
- *               a later row of this file -> the row is parked in import_deferred_rows;
- *            f) inserts run in ONE transaction per batch with a SAVEPOINT per row, so a row failing at the
- *               database (e.g. position just taken) never affects the other rows of the batch;
- *            g) row results + job counters are written in that same transaction => progress is exact and a
- *               crash mid-batch rolls back the whole batch (the job is retried from the start).
- *  Pass 2+ Deferred rows are retried in rounds (their manager may have been inserted meanwhile).
- *          A round that resolves nothing ends the loop; what remains fails with "manager not found
- *          (missing, its row failed, or a circular reference inside the file)".
- *
- *  Why no cycle check is needed: every imported employee is inserted as a LEAF (nobody reports to a row
- *  that doesn't exist yet), and a row is only inserted once its manager exists. A new leaf can never close
- *  a loop; a loop inside the file can never be resolved and is reported as failed.
- *
- *  Idempotency: rows already in the DB with the same employee_id+email are SKIPPED (or counted as
- *  success if this very job created them on an earlier, interrupted run), so re-running a job or
- *  re-uploading a corrected failed-row file never creates duplicates.
- */
-
 type Outcome =
   | { kind: 'SUCCESS' }
   | { kind: 'FAILED'; errors: string[] }
@@ -70,11 +39,9 @@ class ImportRun {
     p.rows.forEach((r) => this.positions.set(r.code, { id: r.id, active: r.is_active, code: r.display }));
   }
 
-  /** Processes one batch. phase=FIRST_PASS for streamed rows, DEFERRED for retried rows. */
   async processBatch(rows: SourceRow[], phase: 'FIRST_PASS' | 'DEFERRED') {
     const states: RowState[] = rows.map((source) => ({ source, value: null }));
 
-    // a-c) format, in-file duplicates, reference codes
     for (const s of states) {
       const { value, errors } = validateRow(s.source.data);
       if (phase === 'FIRST_PASS') this.checkInFileDuplicates(s.source, errors);
@@ -92,7 +59,6 @@ class ImportRun {
       else s.value = value;
     }
 
-    // d) existing employees
     const pending = states.filter((s) => !s.outcome);
     if (pending.length) {
       const { rows: existing } = await pool.query(
@@ -108,7 +74,7 @@ class ImportRun {
         const sameEmail = byEmail.get(v.email);
         if (sameCode && sameCode.email === v.email) {
           s.outcome = sameCode.import_job_id === this.jobId
-            ? { kind: 'SUCCESS' } // created by an earlier (interrupted) run of this same job
+            ? { kind: 'SUCCESS' }
             : { kind: 'SKIPPED', errors: ['Employee already exists with the same employee_id and email - skipped, no changes made'] };
         } else if (sameCode) {
           s.outcome = { kind: 'FAILED', errors: [`employee_id '${v.employeeId}' already exists with a different email`] };
@@ -118,7 +84,6 @@ class ImportRun {
       }
     }
 
-    // e) manager references
     const needManager = states.filter((s) => !s.outcome && s.value!.managerEmployeeId);
     if (needManager.length) {
       const { rows: managers } = await pool.query(
@@ -135,7 +100,6 @@ class ImportRun {
       }
     }
 
-    // f + g) insert & record, one transaction per batch
     await withTransaction(async (client) => {
       for (const s of states) {
         if (!s.outcome) s.outcome = await this.insertRow(client, s);
@@ -226,9 +190,6 @@ class ImportRun {
         );
       }
     }
-    // clock_timestamp(), not now(): now() is the time the batch transaction STARTED. On a slow database a
-    // batch can run for minutes, and writing its start time would move the heartbeat into the past, making
-    // the job look stale and get re-queued while it is still running.
     await client.query(
       `UPDATE import_jobs SET processed_rows = processed_rows + $2, success_rows = success_rows + $3,
               failed_rows = failed_rows + $4, skipped_rows = skipped_rows + $5, heartbeat_at = clock_timestamp()
@@ -237,7 +198,6 @@ class ImportRun {
     );
   }
 
-  /** Retries parked rows in rounds until a round makes no progress; the rest fail. */
   async resolveDeferred(batchSize: number) {
     const remaining = async () =>
       (await pool.query('SELECT count(*)::int AS n FROM import_deferred_rows WHERE job_id = $1', [this.jobId])).rows[0].n as number;
@@ -286,12 +246,10 @@ class ImportRun {
   }
 }
 
-/** Runs one job end to end. Safe to re-run for the same job (see idempotency note above). */
 export async function processImportJob(jobId: string, opts: ProcessOptions): Promise<void> {
   const { rows: [job] } = await pool.query('SELECT * FROM import_jobs WHERE id = $1', [jobId]);
   if (!job) throw new Error(`Import job ${jobId} not found`);
 
-  // Reset progress from any earlier interrupted attempt.
   await pool.query('DELETE FROM import_row_results WHERE job_id = $1', [jobId]);
   await pool.query('DELETE FROM import_deferred_rows WHERE job_id = $1', [jobId]);
   await pool.query(

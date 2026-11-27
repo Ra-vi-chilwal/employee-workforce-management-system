@@ -5,7 +5,6 @@ import { runSeed, SEED_EMAILS } from '../../seeds/seed';
 
 export const SEED_PASSWORD = 'Test@12345';
 
-/** Wipes every application table and re-seeds the standard org chart. */
 export async function resetDatabase() {
   await pool.query(`
     TRUNCATE employee_audit_log, import_row_results, approval_history, leave_request_steps, leave_requests,
@@ -15,15 +14,14 @@ export async function resetDatabase() {
   await runSeed(process.env.DATABASE_URL, SEED_PASSWORD, true);
 }
 
-/** Seeded users by role, for readable tests. */
 export const users = {
-  hrAdmin: SEED_EMAILS.EMP00001, // Priya - HR_ADMIN, no manager
-  hrAdmin2: SEED_EMAILS.EMP00002, // Neha - HR_ADMIN, reports to Priya
-  seniorManager: SEED_EMAILS.EMP00003, // Arjun - MANAGER, no manager
-  manager: SEED_EMAILS.EMP00004, // Vikram - MANAGER, reports to Arjun
-  employee: SEED_EMAILS.EMP00005, // Ananya - reports to Vikram
-  employee2: SEED_EMAILS.EMP00006, // Rohan - reports to Vikram
-  appEmployee: SEED_EMAILS.EMP00008, // Sameer - reports to Arjun
+  hrAdmin: SEED_EMAILS.EMP00001,
+  hrAdmin2: SEED_EMAILS.EMP00002,
+  seniorManager: SEED_EMAILS.EMP00003,
+  manager: SEED_EMAILS.EMP00004,
+  employee: SEED_EMAILS.EMP00005,
+  employee2: SEED_EMAILS.EMP00006,
+  appEmployee: SEED_EMAILS.EMP00008,
 };
 
 export async function tokenFor(app: Express, email: string): Promise<string> {

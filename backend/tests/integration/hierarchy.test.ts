@@ -5,7 +5,6 @@ import { closePool, resetDatabase, users } from '../helpers/testDb';
 beforeEach(resetDatabase);
 afterAll(closePool);
 
-// Seeded chain: Ananya (EMP00005) -> Vikram (EMP00004) -> Arjun (EMP00003)
 describe('cycle prevention', () => {
   it('rejects self-reporting (A -> A)', async () => {
     const hr = await login(users.hrAdmin);
@@ -19,7 +18,7 @@ describe('cycle prevention', () => {
     const hr = await login(users.hrAdmin);
     const vikram = await idOf('employees', 'EMP00004');
     const arjun = await idOf('employees', 'EMP00003');
-    const res = await hr.put(`/api/employees/${arjun}/manager`, { managerId: vikram }); // Vikram already reports to Arjun
+    const res = await hr.put(`/api/employees/${arjun}/manager`, { managerId: vikram });
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('CIRCULAR_REPORTING');
   });
@@ -48,7 +47,7 @@ describe('cycle prevention', () => {
     const hr = await login(users.hrAdmin);
     const hr2 = await login(users.hrAdmin2);
     const rohan = await idOf('employees', 'EMP00006');
-    const kavya = await idOf('employees', 'EMP00007'); // both report to Vikram
+    const kavya = await idOf('employees', 'EMP00007');
 
     for (let round = 0; round < 5; round++) {
       await pool.query('UPDATE employees SET manager_id = $1 WHERE id IN ($2, $3)', [await idOf('employees', 'EMP00004'), rohan, kavya]);
@@ -90,7 +89,7 @@ describe('reporting queries', () => {
 
   it('org chart is role-scoped', async () => {
     const hrChart = (await (await login(users.hrAdmin)).get('/api/org/chart')).body;
-    expect(hrChart.map((n: any) => n.employeeCode).sort()).toEqual(['EMP00001', 'EMP00003']); // two roots
+    expect(hrChart.map((n: any) => n.employeeCode).sort()).toEqual(['EMP00001', 'EMP00003']);
 
     const mgrChart = (await (await login(users.manager)).get('/api/org/chart')).body;
     expect(mgrChart).toHaveLength(1);

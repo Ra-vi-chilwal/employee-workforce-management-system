@@ -4,22 +4,21 @@ import { MulterError } from 'multer';
 import { AppError } from '../common/errors';
 import { logger } from '../common/logger';
 
-/** Maps PostgreSQL constraint violations to HTTP errors, so a race the DB caught is still a clean 409. */
 function fromPgError(err: any): AppError | null {
   if (!err || typeof err.code !== 'string' || err.code.length !== 5) return null;
   switch (err.code) {
-    case '23505': // unique_violation
+    case '23505':
       return new AppError(409, 'DUPLICATE', 'A record with the same unique value already exists', { constraint: err.constraint });
-    case '23P01': // exclusion_violation
+    case '23P01':
       return new AppError(409, 'CONFLICT', 'The change conflicts with an existing record', { constraint: err.constraint });
-    case '23503': // foreign_key_violation
+    case '23503':
       return new AppError(422, 'INVALID_REFERENCE', 'A referenced record does not exist', { constraint: err.constraint });
-    case '23514': // check_violation
+    case '23514':
       return new AppError(422, 'CONSTRAINT_VIOLATION', 'The change violates a data rule', { constraint: err.constraint });
-    case '40001': // serialization_failure
-    case '40P01': // deadlock_detected
+    case '40001':
+    case '40P01':
       return new AppError(409, 'CONCURRENT_UPDATE', 'The record was changed concurrently, please retry');
-    case '22P02': // invalid_text_representation
+    case '22P02':
       return new AppError(400, 'BAD_REQUEST', 'Malformed identifier or value');
     default:
       return null;

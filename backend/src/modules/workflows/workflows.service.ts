@@ -54,13 +54,6 @@ export async function listVersions(code: string) {
   return Promise.all(rows.map((r) => loadWorkflow(pool, r.id)));
 }
 
-/**
- * Saving a configuration never edits steps in place: it creates version N+1 and makes it the active one.
- * Requests already in progress keep their own copied steps (leave_request_steps) and finish on the old
- * version; only new submissions pick up the new steps.
- *
- * expectedVersion gives optimistic concurrency between two HR admins editing at the same time.
- */
 export async function saveWorkflow(
   code: string,
   input: { name?: string; expectedVersion?: number; steps: WorkflowStepInput[] },

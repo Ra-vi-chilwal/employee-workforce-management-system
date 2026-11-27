@@ -141,19 +141,6 @@ export async function updatePosition(
   });
 }
 
-/**
- * Assign an employee to a position, inside the caller's transaction.
- *
- * Concurrency strategy (two layers):
- *  1. Pessimistic lock: SELECT ... FOR UPDATE on the position row (and the employee row).
- *     Two HR admins assigning the same vacant position are serialized here; the second one
- *     waits, then sees the position is occupied and gets a 409.
- *  2. Database guarantee: partial unique indexes on employee_position_assignments
- *     (position_id / employee_id WHERE end_date IS NULL). Even a code path that forgot the lock
- *     (or a bulk import) cannot produce two active assignments; the violation is mapped to 409.
- *
- * The employee's previous active assignment is ended in the same transaction (end = start - 1 day).
- */
 export async function assignPositionInTx(
   client: PoolClient,
   args: { positionId: number; employeeId: number; startDate: string; actorId: number | null },
@@ -178,7 +165,6 @@ export async function assignPositionInTx(
     throw new ConflictError(`Position ${position.code} is already held by ${occupant.employee_code}`, 'POSITION_OCCUPIED');
   }
 
-  // End the employee's current assignment (if any) the day before the new one starts.
   const { rows: [previous] } = await client.query(
     'SELECT id, start_date FROM employee_position_assignments WHERE employee_id = $1 AND end_date IS NULL',
     [employeeId],
@@ -219,7 +205,6 @@ export async function assignPosition(positionId: number, employeeId: number, sta
   return getAssignment(id);
 }
 
-/** Ends the employee's active assignment (used by deactivation), if there is one. */
 export async function endActiveAssignmentOfEmployee(client: PoolClient, employeeId: number, endDate: string, actorId: number | null, reason: string) {
   const { rows } = await client.query(
     `UPDATE employee_position_assignments

@@ -3,20 +3,18 @@ import axios, { AxiosError } from 'axios';
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api';
 const TOKEN_KEY = 'ewms.token';
 
-/** Token storage wrapped in try/catch: storage can be unavailable (private mode, blocked site data). */
 export const tokenStore = {
   get(): string | null {
     try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
   },
   set(token: string) {
-    try { localStorage.setItem(TOKEN_KEY, token); } catch { /* session-only login */ }
+    try { localStorage.setItem(TOKEN_KEY, token); } catch { }
   },
   clear() {
-    try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+    try { localStorage.removeItem(TOKEN_KEY); } catch { }
   },
 };
 
-/** Normalized error for every failed API call (mirrors the backend's { error: { code, message, details } }). */
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown) {
     super(message);
@@ -51,7 +49,6 @@ http.interceptors.response.use(
   },
 );
 
-/** Downloads a file from an authenticated endpoint. */
 export async function downloadFile(url: string, fallbackName: string) {
   const res = await http.get(url, { responseType: 'blob' });
   const disposition = String(res.headers['content-disposition'] ?? '');

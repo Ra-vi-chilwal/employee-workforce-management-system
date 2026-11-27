@@ -4,21 +4,8 @@ import { logger } from '../common/logger';
 
 export type JobProcessor = (jobId: string) => Promise<void>;
 
-/**
- * Bounded, database-backed worker pool for import jobs.
- *
- * - At most `concurrency` jobs run at once in this process (a counter of in-flight jobs; no thread or
- *   promise is created beyond that). Node runs our JS on one thread; import work is I/O bound
- *   (file streaming + Postgres round-trips), so async concurrency is the right "pool" here.
- * - Jobs are claimed with `FOR UPDATE SKIP LOCKED`, so several app instances can share the
- *   import_jobs table as a queue without ever processing the same job twice.
- * - A heartbeat is written while a job runs; jobs whose worker died (no heartbeat for staleAfterSec)
- *   are put back in the queue. Processing is idempotent, so a re-run is safe.
- * - Uploads call kick() to start immediately; a timer polls as a fallback.
- */
 export class ImportWorkerPool {
   private running = 0;
-  /** Jobs this pool is running right now; never re-queued by this pool, however old their heartbeat looks. */
   private readonly active = new Set<string>();
   private stopped = true;
   private filling = false;
@@ -40,7 +27,6 @@ export class ImportWorkerPool {
     logger.info({ concurrency: this.concurrency, workerId: this.workerId }, 'import worker pool started');
   }
 
-  /** Stop claiming new jobs and wait (bounded) for running ones to finish. */
   async stop(timeoutMs = 30_000) {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
@@ -102,8 +88,6 @@ export class ImportWorkerPool {
   }
 
   private async requeueStale() {
-    // Our own running jobs are excluded: otherwise a stale-looking heartbeat would let this pool claim
-    // the same job a second time and run it twice in parallel.
     const { rowCount } = await pool.query(
       `UPDATE import_jobs SET status = 'QUEUED', worker_id = NULL
         WHERE status = 'PROCESSING' AND heartbeat_at < now() - make_interval(secs => $1)

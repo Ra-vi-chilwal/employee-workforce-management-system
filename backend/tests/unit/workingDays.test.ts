@@ -2,7 +2,7 @@ import { countWorkingDays } from '../../src/common/workingDays';
 
 describe('countWorkingDays (Mon-Fri, inclusive)', () => {
   it.each([
-    ['single weekday', '2027-03-01', '2027-03-01', 1], // Monday
+    ['single weekday', '2027-03-01', '2027-03-01', 1],
     ['Mon-Fri', '2027-03-01', '2027-03-05', 5],
     ['weekend only', '2027-03-06', '2027-03-07', 0],
     ['Fri-Mon spans a weekend', '2027-03-05', '2027-03-08', 2],

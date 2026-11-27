@@ -14,7 +14,7 @@ describe('concurrent position assignment', () => {
   it('lets exactly one of 10 simultaneous assignments to the same vacant position succeed', async () => {
     const hr = await login(users.hrAdmin);
     const hr2 = await login(users.hrAdmin2);
-    const positionId = await idOf('positions', 'PLT-SWE-4'); // vacant
+    const positionId = await idOf('positions', 'PLT-SWE-4');
     const candidates = await insertEmployees(10, 'RACE');
 
     const responses = await Promise.all(
@@ -33,7 +33,7 @@ describe('concurrent position assignment', () => {
   });
 
   it('the database itself refuses a second active assignment (partial unique index)', async () => {
-    const positionId = await idOf('positions', 'PLT-SWE-1'); // held by Ananya
+    const positionId = await idOf('positions', 'PLT-SWE-1');
     const [other] = await insertEmployees(1, 'DBX');
     await expect(
       pool.query('INSERT INTO employee_position_assignments (employee_id, position_id, start_date) VALUES ($1, $2, $3)', [other, positionId, '2027-01-01']),

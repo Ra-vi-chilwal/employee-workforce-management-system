@@ -5,7 +5,6 @@ import { Roles } from '../../common/roles';
 import { IdParams } from '../../common/validation';
 import * as svc from './hierarchy.service';
 
-/** Mounted under /employees (the reporting endpoints are about employees). */
 const api = new ApiRouter('/employees', 'Reporting hierarchy');
 
 api.get('/:id/direct-reports', {

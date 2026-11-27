@@ -2,11 +2,8 @@ import path from 'path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-// Single .env at the repo root (src/config or dist/config -> ../../../.env).
-// In Docker the variables come from docker-compose instead and this file is simply absent.
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
-// Tests run against a separate database so they can freely truncate tables.
 if (process.env.NODE_ENV === 'test' && process.env.TEST_DATABASE_URL) {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 }

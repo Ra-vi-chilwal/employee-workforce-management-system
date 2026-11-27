@@ -39,7 +39,6 @@ api.post('/:id/assignments', {
 
 export const positionsRouter = api.router;
 
-// --- /assignments/:id/end lives on its own small router -----------------------------
 const assignments = new ApiRouter('/assignments', 'Positions');
 assignments.post('/:id/end', {
   summary: 'End an active position assignment',

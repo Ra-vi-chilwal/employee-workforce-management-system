@@ -6,7 +6,6 @@ import { ErrorState } from '../../components/feedback/PageState';
 import { LeaveRequestDrawer } from './LeaveRequestDrawer';
 import { LeaveTable } from './MyLeavePage';
 
-/** Manager: leave of direct + indirect reports (scope=team). HR: organization-wide (scope=all). */
 export function TeamLeavePage({ scope }: { scope: 'team' | 'all' }) {
   const [status, setStatus] = useState<string>();
   const [page, setPage] = useState(1);

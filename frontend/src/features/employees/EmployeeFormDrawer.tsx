@@ -8,7 +8,6 @@ import type { Employee } from '../../types';
 
 const toDate = (v?: dayjs.Dayjs | null) => (v ? v.format('YYYY-MM-DD') : undefined);
 
-/** Create / edit form for HR. Backend validation is authoritative; errors are mapped onto fields. */
 export function EmployeeFormDrawer({ employee, onClose }: { employee: Employee | null; onClose: () => void }) {
   const isNew = !employee;
   const [form] = Form.useForm();

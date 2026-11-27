@@ -1,20 +1,3 @@
-/**
- * Idempotent seed: safe to run on every container start. Existing rows (matched by business key)
- * are left untouched, so it never overwrites data changed through the app.
- *
- * Org chart (reporting hierarchy):
- *
- *   Priya Sharma  (HR_ADMIN, no manager)
- *   └── Neha Kapoor (HR_ADMIN)
- *
- *   Arjun Mehta   (MANAGER, Head of Engineering, no manager)
- *   ├── Vikram Rao (MANAGER, Platform)        <- manager reporting to a manager
- *   │   ├── Ananya Iyer   (EMPLOYEE)          <- indirect reports of Arjun
- *   │   ├── Rohan Gupta   (EMPLOYEE)
- *   │   └── Kavya Nair    (EMPLOYEE)
- *   ├── Sameer Khan  (EMPLOYEE, Applications)
- *   └── Isha Verma   (EMPLOYEE, Applications)
- */
 import path from 'path';
 import dotenv from 'dotenv';
 import bcrypt from 'bcryptjs';
@@ -39,11 +22,11 @@ const positions = [
   { code: 'PLT-SWE-1', title: 'Software Engineer', dept: 'ENG-PLT', reportsTo: 'PLT-MGR' },
   { code: 'PLT-SWE-2', title: 'Software Engineer', dept: 'ENG-PLT', reportsTo: 'PLT-MGR' },
   { code: 'PLT-SWE-3', title: 'Senior Software Engineer', dept: 'ENG-PLT', reportsTo: 'PLT-MGR' },
-  { code: 'PLT-SWE-4', title: 'Software Engineer', dept: 'ENG-PLT', reportsTo: 'PLT-MGR' }, // vacant
+  { code: 'PLT-SWE-4', title: 'Software Engineer', dept: 'ENG-PLT', reportsTo: 'PLT-MGR' },
   { code: 'APP-SWE-1', title: 'Frontend Engineer', dept: 'ENG-APP', reportsTo: 'ENG-HEAD' },
   { code: 'APP-SWE-2', title: 'Backend Engineer', dept: 'ENG-APP', reportsTo: 'ENG-HEAD' },
-  { code: 'APP-QA-1', title: 'QA Engineer', dept: 'ENG-APP', reportsTo: 'ENG-HEAD' }, // vacant
-  { code: 'FIN-ANL-1', title: 'Financial Analyst', dept: 'FIN', reportsTo: null }, // vacant
+  { code: 'APP-QA-1', title: 'QA Engineer', dept: 'ENG-APP', reportsTo: 'ENG-HEAD' },
+  { code: 'FIN-ANL-1', title: 'Financial Analyst', dept: 'FIN', reportsTo: null },
 ];
 
 type SeedEmployee = {
@@ -93,7 +76,6 @@ export async function runSeed(
        ON CONFLICT (code) DO NOTHING`,
     );
 
-    // Departments (parents listed before children)
     for (const d of departments) {
       const parentId = d.parent ? await id('SELECT id FROM departments WHERE upper(code) = upper($1)', [d.parent]) : null;
       await db.query(
@@ -102,7 +84,6 @@ export async function runSeed(
       );
     }
 
-    // Positions (reporting positions listed before the positions that report to them)
     for (const p of positions) {
       const deptId = await id('SELECT id FROM departments WHERE upper(code) = upper($1)', [p.dept]);
       const reportsTo = p.reportsTo ? await id('SELECT id FROM positions WHERE upper(code) = upper($1)', [p.reportsTo]) : null;
@@ -113,7 +94,6 @@ export async function runSeed(
       );
     }
 
-    // Employees (managers listed before their reports), users and position assignments
     const hash = await bcrypt.hash(password, 10);
     for (const e of employees) {
       const deptId = await id('SELECT id FROM departments WHERE upper(code) = upper($1)', [e.dept]);
@@ -132,7 +112,6 @@ export async function runSeed(
         [empId, e.role, hash],
       );
 
-      // Assign the position only if neither the employee nor the position has an active assignment.
       await db.query(
         `INSERT INTO employee_position_assignments (employee_id, position_id, start_date)
          SELECT $1, p.id, $3::date FROM positions p
@@ -142,7 +121,6 @@ export async function runSeed(
       );
     }
 
-    // Leave types and balances for the current and next year
     for (const t of leaveTypes) {
       await db.query(
         `INSERT INTO leave_types (code, name, annual_allocation) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING`,
@@ -159,7 +137,6 @@ export async function runSeed(
        ON CONFLICT DO NOTHING`,
     );
 
-    // Default leave approval workflow: reporting manager, then any HR Administrator.
     const existing = await id(`SELECT id FROM approval_workflows WHERE code = 'LEAVE' LIMIT 1`, []);
     if (!existing) {
       const wfId = await id(

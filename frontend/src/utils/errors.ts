@@ -7,14 +7,10 @@ export function errorMessage(err: unknown): string {
   return 'Unexpected error';
 }
 
-/**
- * Maps backend validation details ([{ path, message }]) onto antd form fields so server-side
- * validation errors show next to the right input. Returns true if any field error was applied.
- */
 export function applyFieldErrors(form: FormInstance, err: unknown): boolean {
   if (!(err instanceof ApiError) || !Array.isArray(err.details)) return false;
   const fields = (err.details as { path?: string; message?: string }[])
-    .filter((d) => d.path && form.getFieldInstance(d.path.split('.')) !== undefined) // only fields this form renders
+    .filter((d) => d.path && form.getFieldInstance(d.path.split('.')) !== undefined)
     .map((d) => ({ name: d.path!.split('.'), errors: [d.message ?? 'Invalid value'] }));
   if (fields.length) form.setFields(fields as any);
   return fields.length > 0;

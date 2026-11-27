@@ -5,7 +5,6 @@ import { pool } from '../../db/pool';
 import { NotFoundError, UnauthorizedError } from '../../common/errors';
 import type { LoginRequest, Me } from './auth.schemas';
 
-// Compared against when the email is unknown, so response time doesn't reveal which emails exist.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
 const ME_SELECT = `
@@ -35,7 +34,6 @@ export async function login({ email, password }: LoginRequest) {
   const ok = await bcrypt.compare(password, row?.password_hash ?? DUMMY_HASH);
   if (!row || !ok) throw new UnauthorizedError('Invalid email or password', 'INVALID_CREDENTIALS');
 
-  // Only revealed after a correct password, so it doesn't leak account state to guessers.
   if (row.employment_status !== 'ACTIVE') throw new UnauthorizedError('Account is deactivated', 'ACCOUNT_DEACTIVATED');
 
   await pool.query('UPDATE users SET last_login_at = now() WHERE id = $1', [row.user_id]);

@@ -11,18 +11,14 @@ type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 export interface RouteOptions {
   summary: string;
   description?: string;
-  /** Roles allowed past the coarse gate. Omit => any authenticated user. Data-level checks live in services. */
   roles?: Role[];
   public?: boolean;
-  /** Extra middleware run after auth and before schema validation. */
   before?: RequestHandler[];
   params?: AnyZodObject;
   query?: AnyZodObject;
   body?: ZodTypeAny;
-  /** For multipart uploads: middleware (e.g. multer) + the documented form schema. */
   upload?: { middleware: RequestHandler; schema: ZodTypeAny };
   response?: ZodTypeAny;
-  /** Non-JSON response content type (e.g. text/csv downloads). */
   produces?: string;
   status?: number;
   errors?: number[];
@@ -30,14 +26,6 @@ export interface RouteOptions {
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
 
-/**
- * Thin wrapper over express.Router that, from ONE declaration per endpoint:
- *  - applies authentication (unless public) and the role gate,
- *  - validates params/query/body with zod,
- *  - registers the endpoint in the OpenAPI document,
- *  - serialises the handler's return value as JSON (or 204 when it returns undefined).
- * Having security applied here means an endpoint cannot "forget" to authenticate.
- */
 export class ApiRouter {
   readonly router = Router();
 

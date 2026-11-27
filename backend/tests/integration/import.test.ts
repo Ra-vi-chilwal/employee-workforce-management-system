@@ -38,27 +38,27 @@ const employeeCount = async () => (await pool.query('SELECT count(*)::int AS n F
 describe('row-level validation and isolation', () => {
   const csv = [
     HEADER,
-    'N001,Asha,Menon,asha@example.com,2025-01-06,ENG-PLT,PLT-SWE-4,N002,ACTIVE', // 2: manager is a LATER row
-    'N002,Karan,Joshi,karan@example.com,2025-01-06,ENG,,EMP00003,ACTIVE', // 3
-    'N003,Bad,Email,not-an-email,2025-01-06,ENG,,,ACTIVE', // 4
-    'N004,Bad,Date,bad.date@example.com,2025-02-30,ENG,,,ACTIVE', // 5
-    'N005,,Missing,missing@example.com,2025-01-06,ENG,,,ACTIVE', // 6
-    'N006,Un,Known,unknown@example.com,2025-01-06,NOPE,NOPOS,,ACTIVE', // 7
-    'N001,Dup,Id,dup.id@example.com,2025-01-06,ENG,,,ACTIVE', // 8: duplicate id in file
-    'N007,Dup,Email,asha@example.com,2025-01-06,ENG,,,ACTIVE', // 9: duplicate email in file
-    'EMP00005,Ananya,Iyer,ananya.iyer@ewms.local,2022-07-11,ENG-PLT,,,ACTIVE', // 10: existing -> skipped
-    'EMP00006,Rohan,G,other@example.com,2023-01-09,ENG-PLT,,,ACTIVE', // 11: existing id, other email
-    'N008,Takes,Occupied,occ@example.com,2025-01-06,ENG-PLT,PLT-SWE-1,,ACTIVE', // 12: occupied position
-    'N009,Cy,One,cy1@example.com,2025-01-06,ENG,,N010,ACTIVE', // 13: cycle
-    'N010,Cy,Two,cy2@example.com,2025-01-06,ENG,,N009,ACTIVE', // 14: cycle
-    'N011,No,Mgr,nomgr@example.com,2025-01-06,ENG,,EMP99999,ACTIVE', // 15: unknown manager
-    'N012,Ok,Inactive,inactive@example.com,2025-01-06,ENG,,,inactive', // 16: valid, lower-case status
+    'N001,Asha,Menon,asha@example.com,2025-01-06,ENG-PLT,PLT-SWE-4,N002,ACTIVE',
+    'N002,Karan,Joshi,karan@example.com,2025-01-06,ENG,,EMP00003,ACTIVE',
+    'N003,Bad,Email,not-an-email,2025-01-06,ENG,,,ACTIVE',
+    'N004,Bad,Date,bad.date@example.com,2025-02-30,ENG,,,ACTIVE',
+    'N005,,Missing,missing@example.com,2025-01-06,ENG,,,ACTIVE',
+    'N006,Un,Known,unknown@example.com,2025-01-06,NOPE,NOPOS,,ACTIVE',
+    'N001,Dup,Id,dup.id@example.com,2025-01-06,ENG,,,ACTIVE',
+    'N007,Dup,Email,asha@example.com,2025-01-06,ENG,,,ACTIVE',
+    'EMP00005,Ananya,Iyer,ananya.iyer@ewms.local,2022-07-11,ENG-PLT,,,ACTIVE',
+    'EMP00006,Rohan,G,other@example.com,2023-01-09,ENG-PLT,,,ACTIVE',
+    'N008,Takes,Occupied,occ@example.com,2025-01-06,ENG-PLT,PLT-SWE-1,,ACTIVE',
+    'N009,Cy,One,cy1@example.com,2025-01-06,ENG,,N010,ACTIVE',
+    'N010,Cy,Two,cy2@example.com,2025-01-06,ENG,,N009,ACTIVE',
+    'N011,No,Mgr,nomgr@example.com,2025-01-06,ENG,,EMP99999,ACTIVE',
+    'N012,Ok,Inactive,inactive@example.com,2025-01-06,ENG,,,inactive',
   ].join('\n');
 
   it('imports valid rows, rejects invalid ones with row numbers and reasons, and never lets one row break another', async () => {
     const before = await employeeCount();
     const id = await createJob(csv);
-    await processImportJob(id, { batchSize: 3 }); // tiny batches: duplicates and references cross batch boundaries
+    await processImportJob(id, { batchSize: 3 });
 
     const j = await job(id);
     expect(j).toMatchObject({ status: 'COMPLETED_WITH_ERRORS', total_rows: 15, processed_rows: 15, success_rows: 3, skipped_rows: 1, failed_rows: 11 });
@@ -78,7 +78,6 @@ describe('row-level validation and isolation', () => {
     expect(r[14]).toMatch(/circular reference/);
     expect(r[15]).toMatch(/EMP99999/);
 
-    // forward reference resolved: N001's manager is N002, which came later in the file
     const { rows } = await pool.query(
       `SELECT e.employee_code, m.employee_code AS mgr, a.position_id IS NOT NULL AS has_pos FROM employees e
          LEFT JOIN employees m ON m.id = e.manager_id
@@ -102,7 +101,7 @@ describe('row-level validation and isolation', () => {
     const id = await createJob(csv);
     await processImportJob(id, { batchSize: 4 });
     const first = await job(id);
-    await processImportJob(id, { batchSize: 4 }); // e.g. worker crashed and the job was re-queued
+    await processImportJob(id, { batchSize: 4 });
     const second = await job(id);
     expect([second.success_rows, second.failed_rows, second.skipped_rows]).toEqual([first.success_rows, first.failed_rows, first.skipped_rows]);
   });
@@ -118,7 +117,6 @@ describe('row-level validation and isolation', () => {
     expect(lines[0]).toBe(`${HEADER},row_number,outcome,error_reason`);
     expect(lines).toHaveLength(1 + 11);
 
-    // fix the bad email row and re-upload the report as-is (extra columns are ignored)
     const fixed = lines.map((l) => l.replace('not-an-email', 'fixed@example.com')).join('\n');
     const retry = await createJob(fixed);
     await processImportJob(retry, { batchSize: 50 });
@@ -157,7 +155,7 @@ describe('the 1,200-row sample file', () => {
     expect(j.processed_rows).toBe(1200);
     expect(j.skipped_rows).toBe(stats.skipped);
     expect(j.success_rows + j.failed_rows + j.skipped_rows).toBe(1200);
-    expect(j.failed_rows).toBeGreaterThanOrEqual(stats.invalid); // + rows whose manager row failed
+    expect(j.failed_rows).toBeGreaterThanOrEqual(stats.invalid);
     expect(j.status).toBe('COMPLETED_WITH_ERRORS');
     expect(Date.now() - started).toBeLessThan(60_000);
   });
@@ -222,8 +220,8 @@ describe('bounded worker pool', () => {
     for (let i = 0; i < 100 && seen.length < ids.length; i++) await new Promise((r) => setTimeout(r, 50));
     await Promise.all([a.stop(), b.stop()]);
 
-    expect(maxRunning).toBeLessThanOrEqual(4); // 2 per pool
-    expect(seen.sort()).toEqual([...ids].sort()); // every job exactly once
+    expect(maxRunning).toBeLessThanOrEqual(4);
+    expect(seen.sort()).toEqual([...ids].sort());
   });
 
   it('re-queues jobs whose worker stopped sending heartbeats', async () => {
@@ -242,9 +240,8 @@ describe('bounded worker pool', () => {
     let calls = 0;
     const worker = new ImportWorkerPool(2, async (jobId) => {
       calls++;
-      // Simulate a slow job whose heartbeat has fallen far behind.
       await pool.query(`UPDATE import_jobs SET heartbeat_at = now() - interval '10 minutes' WHERE id = $1`, [jobId]);
-      await new Promise((r) => setTimeout(r, 400)); // many poll cycles (pollMs = 20)
+      await new Promise((r) => setTimeout(r, 400));
       await pool.query(`UPDATE import_jobs SET status = 'COMPLETED', finished_at = now() WHERE id = $1`, [jobId]);
     }, 20, 60);
     worker.start();
@@ -258,7 +255,6 @@ describe('bounded worker pool', () => {
     const txStarts: Date[] = [];
     const wrapped: any[] = [];
     const realConnect = pool.connect.bind(pool) as (cb?: any) => any;
-    // Only the promise form (used by withTransaction) is slowed down; pool.query() uses the callback form.
     const spy = jest.spyOn(pool, 'connect').mockImplementation(((cb?: any) => cb ? realConnect(cb) : (async () => {
       const client = await realConnect();
       const realQuery = client.query.bind(client);
@@ -266,7 +262,7 @@ describe('bounded worker pool', () => {
         const res = await realQuery(...args);
         if (args[0] === 'BEGIN') {
           txStarts.push((await realQuery('SELECT now() AS t')).rows[0].t);
-          await new Promise((r) => setTimeout(r, 1500)); // the batch transaction is slow
+          await new Promise((r) => setTimeout(r, 1500));
         }
         return res;
       };
@@ -277,7 +273,7 @@ describe('bounded worker pool', () => {
       await processImportJob(id, { batchSize: 100 });
     } finally {
       spy.mockRestore();
-      for (const c of wrapped) delete c.query; // back to the prototype method
+      for (const c of wrapped) delete c.query;
     }
     const j = await job(id);
     expect(j.status).toBe('COMPLETED');

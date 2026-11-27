@@ -92,7 +92,6 @@ describe('self-service updates', () => {
       expect(res.status).toBe(422);
       expect(res.body.error.code).toBe('FIELD_NOT_EDITABLE');
     }
-    // nothing changed by the rejected attempts
     const { rows } = await pool.query('SELECT email FROM employees WHERE employee_code = $1', ['EMP00005']);
     expect(rows[0].email).toBe(users.employee);
   });
@@ -104,7 +103,6 @@ describe('deactivation (soft delete)', () => {
     const vikramId = await idOf('employees', 'EMP00004');
     const arjunId = await idOf('employees', 'EMP00003');
 
-    // Rohan has a pending request waiting on Vikram; Vikram has his own pending request.
     const rohan = await login(users.employee2);
     const types = (await rohan.get('/api/leave/types')).body;
     const rohanReq = await rohan.post('/api/leave/requests', { leaveTypeId: types[0].id, startDate: '2027-06-07', endDate: '2027-06-08', reason: 'Family event' });
@@ -125,7 +123,6 @@ describe('deactivation (soft delete)', () => {
 
     expect((await hr.get(`/api/leave/requests/${vikramReq.body.id}`)).body.status).toBe('CANCELLED');
 
-    // history preserved: the ended assignment is still there
     const positions = await hr.get(`/api/employees/${vikramId}/positions`);
     expect(positions.body[0]).toMatchObject({ isActive: false, endReason: 'Employee deactivated' });
 

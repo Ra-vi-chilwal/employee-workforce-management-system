@@ -24,7 +24,6 @@ export async function listDepartments(includeInactive: boolean): Promise<Departm
   return rows.map(toDto);
 }
 
-/** Builds the department forest in memory - departments are a small table. */
 export async function getDepartmentTree(includeInactive: boolean): Promise<DepartmentNode[]> {
   const all = await listDepartments(includeInactive);
   const nodes = new Map<number, DepartmentNode>(all.map((d) => [d.id, { ...d, children: [] }]));
@@ -49,10 +48,6 @@ async function assertActiveParent(client: PoolClient, parentId: number) {
   if (!rows[0].is_active) throw new BusinessRuleError('Parent department is inactive', 'INVALID_PARENT');
 }
 
-/**
- * A department cannot become a child of itself or of one of its own sub-departments.
- * Walk UP from the proposed parent; if we meet the department itself, the move would create a cycle.
- */
 async function assertNoDepartmentCycle(client: PoolClient, departmentId: number, newParentId: number) {
   if (departmentId === newParentId) {
     throw new BusinessRuleError('A department cannot be its own parent', 'DEPARTMENT_CYCLE');
@@ -86,7 +81,6 @@ export async function createDepartment(input: { code: string; name: string; pare
 
 export async function updateDepartment(id: number, input: { name?: string; parentId?: number | null; version?: number }) {
   return withTransaction(async (client) => {
-    // Serialize tree restructuring so two concurrent moves can't jointly create a cycle.
     if (input.parentId !== undefined) await client.query('SELECT pg_advisory_xact_lock($1)', [LOCKS.DEPARTMENT_TREE]);
 
     const { rows } = await client.query('SELECT * FROM departments WHERE id = $1 FOR UPDATE', [id]);
@@ -113,7 +107,6 @@ export async function updateDepartment(id: number, input: { name?: string; paren
   });
 }
 
-/** Soft-deactivate. Blocked while the department still has active employees or active sub-departments. */
 export async function deactivateDepartment(id: number) {
   return withTransaction(async (client) => {
     const { rows } = await client.query('SELECT is_active FROM departments WHERE id = $1 FOR UPDATE', [id]);

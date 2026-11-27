@@ -7,10 +7,9 @@ afterAll(closePool);
 
 let casualId: number;
 beforeEach(async () => {
-  casualId = (await pool.query(`SELECT id FROM leave_types WHERE code = 'CASUAL'`)).rows[0].id; // 12 days / year
+  casualId = (await pool.query(`SELECT id FROM leave_types WHERE code = 'CASUAL'`)).rows[0].id;
 });
 
-// 2027-03-01 is a Monday.
 const leave = (startDate: string, endDate: string, over: object = {}) => ({ leaveTypeId: casualId, startDate, endDate, reason: 'Personal work', ...over });
 
 async function balance(email: string) {
@@ -21,7 +20,7 @@ async function balance(email: string) {
 describe('applying for leave', () => {
   it('counts working days, holds balance as pending and routes to the direct manager', async () => {
     const ananya = await login(users.employee);
-    const res = await ananya.post('/api/leave/requests', leave('2027-03-01', '2027-03-07')); // Mon..Sun
+    const res = await ananya.post('/api/leave/requests', leave('2027-03-01', '2027-03-07'));
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ workingDays: 5, status: 'PENDING', currentStep: { stepOrder: 1, approver: 'Vikram Rao' } });
     expect(res.body.steps.map((s: any) => s.status)).toEqual(['PENDING', 'WAITING']);
@@ -30,9 +29,9 @@ describe('applying for leave', () => {
 
   it('pending requests count against the balance, so several cannot exceed it', async () => {
     const ananya = await login(users.employee);
-    expect((await ananya.post('/api/leave/requests', leave('2027-03-01', '2027-03-05'))).status).toBe(201); // 5
-    expect((await ananya.post('/api/leave/requests', leave('2027-03-08', '2027-03-12'))).status).toBe(201); // 5 -> 10
-    const third = await ananya.post('/api/leave/requests', leave('2027-03-15', '2027-03-17')); // 3 > 2 left
+    expect((await ananya.post('/api/leave/requests', leave('2027-03-01', '2027-03-05'))).status).toBe(201);
+    expect((await ananya.post('/api/leave/requests', leave('2027-03-08', '2027-03-12'))).status).toBe(201);
+    const third = await ananya.post('/api/leave/requests', leave('2027-03-15', '2027-03-17'));
     expect(third.status).toBe(422);
     expect(third.body.error).toMatchObject({ code: 'INSUFFICIENT_BALANCE', details: { requested: 3, available: 2 } });
   });
@@ -43,7 +42,7 @@ describe('applying for leave', () => {
       ananya.post('/api/leave/requests', leave('2027-04-05', '2027-04-09')),
       ananya.post('/api/leave/requests', leave('2027-04-12', '2027-04-16')),
       ananya.post('/api/leave/requests', leave('2027-04-19', '2027-04-23')),
-    ]); // 3 x 5 days, only 12 available
+    ]);
     expect(results.filter((r) => r.status === 201)).toHaveLength(2);
     expect(await balance(users.employee)).toMatchObject({ pending: 10, available: 2 });
   });
@@ -54,7 +53,6 @@ describe('applying for leave', () => {
     const overlap = await ananya.post('/api/leave/requests', leave('2027-03-05', '2027-03-09'));
     expect(overlap.status).toBe(409);
     expect(overlap.body.error.code).toBe('LEAVE_OVERLAP');
-    // another employee is not affected
     expect((await (await login(users.employee2)).post('/api/leave/requests', leave('2027-03-01', '2027-03-05'))).status).toBe(201);
   });
 
@@ -75,7 +73,7 @@ describe('sequential approval workflow (Manager -> HR)', () => {
     const priya = await login(users.hrAdmin);
     const { body: req } = await ananya.post('/api/leave/requests', leave('2027-03-01', '2027-03-03'));
 
-    expect((await priya.post(`/api/leave/requests/${req.id}/approve`)).status).toBe(403); // HR is not the current approver yet
+    expect((await priya.post(`/api/leave/requests/${req.id}/approve`)).status).toBe(403);
 
     const step1 = await vikram.post(`/api/leave/requests/${req.id}/approve`, { comment: 'OK from me', stepOrder: 1 });
     expect(step1.status).toBe(200);
@@ -129,7 +127,6 @@ describe('sequential approval workflow (Manager -> HR)', () => {
     const dbl = await Promise.all([1, 2, 3].map(() => vikram.post(`/api/leave/requests/${req.id}/approve`, { stepOrder: 1 })));
     expect(dbl.map((r) => r.status).sort()).toEqual([200, 409, 409]);
 
-    // HR step: two different HR admins at once
     const [p, n] = await Promise.all([
       (await login(users.hrAdmin)).post(`/api/leave/requests/${req.id}/approve`, { stepOrder: 2 }),
       (await login(users.hrAdmin2)).post(`/api/leave/requests/${req.id}/reject`, { comment: 'No', stepOrder: 2 }),
@@ -147,7 +144,7 @@ describe('sequential approval workflow (Manager -> HR)', () => {
   });
 
   it('a requester with no manager skips the manager step; HR cannot approve their own request', async () => {
-    const priya = await login(users.hrAdmin); // HR, no manager
+    const priya = await login(users.hrAdmin);
     const { body } = await priya.post('/api/leave/requests', leave('2027-03-01', '2027-03-01'));
     expect(body.steps.map((s: any) => s.status)).toEqual(['SKIPPED', 'PENDING']);
 
@@ -178,12 +175,10 @@ describe('workflow configuration is data-driven', () => {
     expect(saved.status).toBe(200);
     expect(saved.body).toMatchObject({ version: 2, isActive: true, steps: [{ stepOrder: 1, approverType: 'ROLE' }] });
 
-    // the old request still has (and follows) its two original steps
     const arjun = await login(users.seniorManager);
     const afterMgr = await arjun.post(`/api/leave/requests/${inFlight.id}/approve`);
     expect(afterMgr.body).toMatchObject({ status: 'PENDING', currentStep: { stepOrder: 2, name: 'HR approval' } });
 
-    // a new request gets the new single HR step
     const isha = await login('isha.verma@ewms.local');
     const { body: fresh } = await isha.post('/api/leave/requests', leave('2027-03-01', '2027-03-02'));
     expect(fresh.steps).toHaveLength(1);
@@ -208,7 +203,7 @@ describe('workflow configuration is data-driven', () => {
     expect(short.steps.map((s: any) => s.status)).toEqual(['PENDING', 'SKIPPED']);
     expect((await (await login(users.manager)).post(`/api/leave/requests/${short.id}/approve`)).body.status).toBe('APPROVED');
 
-    const long = (await ananya.post('/api/leave/requests', leave('2027-05-03', '2027-05-10'))).body; // 6 days
+    const long = (await ananya.post('/api/leave/requests', leave('2027-05-03', '2027-05-10'))).body;
     expect(long.steps.map((s: any) => s.status)).toEqual(['PENDING', 'WAITING']);
   });
 });
@@ -221,7 +216,7 @@ describe('visibility of requests', () => {
     const vikram = await login(users.manager);
     expect((await vikram.get('/api/leave/approvals/inbox')).body.map((r: any) => r.id)).toEqual([req.id]);
     expect((await vikram.get('/api/leave/requests?scope=team')).body.total).toBe(1);
-    expect((await (await login(users.seniorManager)).get(`/api/leave/requests/${req.id}`)).status).toBe(200); // indirect
+    expect((await (await login(users.seniorManager)).get(`/api/leave/requests/${req.id}`)).status).toBe(200);
     expect((await (await login(users.employee2)).get(`/api/leave/requests/${req.id}`)).status).toBe(403);
     expect((await (await login(users.appEmployee)).get('/api/leave/requests')).body.total).toBe(0);
   });
@@ -230,7 +225,7 @@ describe('visibility of requests', () => {
     const priya = await login(users.hrAdmin);
     const { body: req } = await priya.post('/api/leave/requests', leave('2027-03-01', '2027-03-01'));
     expect((await (await login(users.hrAdmin2)).get('/api/leave/approvals/inbox')).body.map((r: any) => r.id)).toEqual([req.id]);
-    expect((await priya.get('/api/leave/approvals/inbox')).body).toEqual([]); // not their own
+    expect((await priya.get('/api/leave/approvals/inbox')).body).toEqual([]);
   });
 });
 

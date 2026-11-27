@@ -1,7 +1,3 @@
-/**
- * Application error hierarchy. Services throw these; the central error handler turns them
- * into the standard response shape:  { error: { code, message, details? } }
- */
 export class AppError extends Error {
   constructor(
     public readonly status: number,
@@ -50,7 +46,6 @@ export class ConflictError extends AppError {
   }
 }
 
-/** Business-rule violation on otherwise well-formed input (e.g. insufficient leave balance). */
 export class BusinessRuleError extends AppError {
   constructor(message: string, code = 'BUSINESS_RULE_VIOLATION', details?: unknown) {
     super(422, code, message, details);

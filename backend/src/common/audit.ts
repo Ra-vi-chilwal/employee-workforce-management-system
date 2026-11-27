@@ -4,7 +4,6 @@ export type AuditAction =
   | 'CREATED' | 'UPDATED' | 'SELF_UPDATED' | 'DEACTIVATED' | 'ACTIVATED'
   | 'MANAGER_CHANGED' | 'POSITION_ASSIGNED' | 'POSITION_ENDED' | 'ROLE_CHANGED' | 'IMPORTED';
 
-/** Appends a row to the employee audit trail (same transaction as the change). */
 export async function writeEmployeeAudit(
   db: Db,
   employeeId: number,
@@ -18,7 +17,6 @@ export async function writeEmployeeAudit(
   );
 }
 
-/** Field-level diff { field: { from, to } } for the audit trail. */
 export function diff(before: Record<string, unknown>, after: Record<string, unknown>) {
   const out: Record<string, { from: unknown; to: unknown }> = {};
   for (const [k, v] of Object.entries(after)) {

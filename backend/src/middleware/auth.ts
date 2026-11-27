@@ -6,14 +6,9 @@ import { ForbiddenError, UnauthorizedError } from '../common/errors';
 import type { AuthUser, Role } from '../common/roles';
 
 interface TokenPayload {
-  sub: string; // user id
+  sub: string;
 }
 
-/**
- * Verifies the Bearer JWT, then re-loads the user from the database on every request.
- * That extra lookup is deliberate: a deactivated employee (or a changed role) takes effect
- * immediately instead of when the token expires.
- */
 export const authenticate: RequestHandler = async (req, _res, next) => {
   try {
     const header = req.headers.authorization;
@@ -49,7 +44,6 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
   }
 };
 
-/** Coarse role gate. Data-level checks (e.g. "is this employee in my team?") live in the services. */
 export const requireRole =
   (...roles: Role[]): RequestHandler =>
   (req, _res, next) => {

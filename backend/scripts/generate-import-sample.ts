@@ -1,13 +1,3 @@
-/**
- * Generates the bulk-import sample files:
- *   samples/employee_import_template.csv      - header + 2 example rows
- *   samples/employee_import_sample_1200.csv   - 1,200 data rows with valid, invalid and duplicate records
- *
- *   npm run gen:import-sample
- *
- * Deterministic (seeded PRNG) so the expected counts never change. It references the seeded
- * departments, positions and employees (EMP00001-EMP00009), so run it against a seeded database.
- */
 import fs from 'fs';
 import path from 'path';
 import { IMPORT_COLUMNS, TEMPLATE_CSV } from '../src/modules/imports/importFormat';
@@ -25,9 +15,7 @@ function prng(seed: number) {
 
 export interface SampleStats {
   rows: number;
-  /** rows deliberately broken in some way (expected FAILED) */
   invalid: number;
-  /** rows that duplicate a seeded employee with the same id+email (expected SKIPPED) */
   skipped: number;
 }
 
@@ -38,11 +26,9 @@ export function generateSample(totalRows = 1200): { csv: string; stats: SampleSt
   let invalid = 0;
   let skipped = 0;
 
-  // Team leads: rows 600-619 in the file. Rows BEFORE them reference them (forward references),
-  // which exercises the deferred-manager resolution.
   const leadCodes = Array.from({ length: 20 }, (_, i) => `IMP${String(600 + i).padStart(5, '0')}`);
 
-  const special = totalRows - 12; // last 12 rows are hand-crafted edge cases
+  const special = totalRows - 12;
   for (let i = 1; i <= special; i++) {
     const code = `IMP${String(i).padStart(5, '0')}`;
     const first = pick(FIRST);
@@ -63,7 +49,6 @@ export function generateSample(totalRows = 1200): { csv: string; stats: SampleSt
       employment_status: rand() < 0.05 && !isLead ? 'INACTIVE' : 'ACTIVE',
     };
 
-    // Deterministic error injection (never on lead rows, so forward references stay resolvable).
     let broken = true;
     if (isLead) broken = false;
     else if (i % 50 === 0) row.email = `not-an-email-${i}`;
@@ -72,8 +57,8 @@ export function generateSample(totalRows = 1200): { csv: string; stats: SampleSt
     else if (i % 120 === 0) row.department_code = 'NO-SUCH-DEPT';
     else if (i % 151 === 0) row.position_code = 'NO-SUCH-POS';
     else if (i % 133 === 0) row.manager_employee_id = 'EMP99999';
-    else if (i % 89 === 0) row.employee_id = `IMP${String(i - 1).padStart(5, '0')}`; // duplicate id within file
-    else if (i % 111 === 0) row.email = rows[rows.length - 1][3]; // duplicate email within file
+    else if (i % 89 === 0) row.employee_id = `IMP${String(i - 1).padStart(5, '0')}`;
+    else if (i % 111 === 0) row.email = rows[rows.length - 1][3];
     else if (i % 211 === 0) row.employment_status = 'RETIRED';
     else broken = false;
     if (broken) invalid++;
@@ -87,25 +72,16 @@ export function generateSample(totalRows = 1200): { csv: string; stats: SampleSt
     if (kind === 'skipped') skipped++;
   };
   const base = { first_name: 'Edge', last_name: 'Case', date_of_joining: '2025-01-06', department_code: 'ENG-PLT', employment_status: 'ACTIVE' };
-  // already exists with the same id + email -> SKIPPED (idempotent re-upload)
   add({ ...base, employee_id: 'EMP00005', first_name: 'Ananya', last_name: 'Iyer', email: 'ananya.iyer@ewms.local' }, 'skipped');
-  // existing id with a different email -> FAILED
   add({ ...base, employee_id: 'EMP00006', email: 'someone.else@example.com' }, 'invalid');
-  // existing email with a new id -> FAILED
   add({ ...base, employee_id: 'EDGE00001', email: 'kavya.nair@ewms.local' }, 'invalid');
-  // circular reference inside the file -> both FAILED
   add({ ...base, employee_id: 'CYC00001', email: 'cyc1@example.com', manager_employee_id: 'CYC00002' }, 'invalid');
   add({ ...base, employee_id: 'CYC00002', email: 'cyc2@example.com', manager_employee_id: 'CYC00001' }, 'invalid');
-  // self as manager -> FAILED
   add({ ...base, employee_id: 'EDGE00002', email: 'edge2@example.com', manager_employee_id: 'EDGE00002' }, 'invalid');
-  // vacant position: first row gets it, second row fails (one active employee per position)
   add({ ...base, employee_id: 'EDGE00003', email: 'edge3@example.com', position_code: 'PLT-SWE-4', manager_employee_id: 'EMP00004' }, 'valid');
   add({ ...base, employee_id: 'EDGE00004', email: 'edge4@example.com', position_code: 'PLT-SWE-4' }, 'invalid');
-  // occupied position -> FAILED
   add({ ...base, employee_id: 'EDGE00005', email: 'edge5@example.com', position_code: 'PLT-SWE-1' }, 'invalid');
-  // INACTIVE with a position -> FAILED
   add({ ...base, employee_id: 'EDGE00006', email: 'edge6@example.com', position_code: 'APP-QA-1', employment_status: 'INACTIVE' }, 'invalid');
-  // manager defined LATER in the file (forward reference) -> both imported
   add({ ...base, employee_id: 'EDGE00007', email: 'edge7@example.com', manager_employee_id: 'EDGE00008' }, 'valid');
   add({ ...base, employee_id: 'EDGE00008', email: 'edge8@example.com', manager_employee_id: 'EMP00004' }, 'valid');
 

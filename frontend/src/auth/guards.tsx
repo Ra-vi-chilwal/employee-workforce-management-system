@@ -12,10 +12,6 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/**
- * UI-level role gate. This only decides what to RENDER - every API behind these screens
- * enforces the same rule on the server, so bypassing the UI gains nothing.
- */
 export function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const { user } = useAuth();
   if (!user || !roles.includes(user.role)) return <Forbidden />;

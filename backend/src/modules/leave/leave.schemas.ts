@@ -18,7 +18,6 @@ export const ApplyLeaveSchema = z
   })
   .openapi('ApplyLeave');
 
-/** stepOrder (optional) = the step the client saw; protects against acting on a step that has moved on. */
 export const ApproveSchema = z
   .object({
     comment: z.string().trim().max(1000).optional(),

@@ -11,7 +11,6 @@ import type { Role } from '../../types';
 
 interface NavItem { key: string; label: string; icon: React.ReactNode; roles?: Role[] }
 
-/** Navigation by role. Items are hidden for convenience only; the API enforces every rule. */
 const NAV: NavItem[] = [
   { key: '/profile', label: 'My profile', icon: <IdcardOutlined /> },
   { key: '/leave', label: 'My leave', icon: <CalendarOutlined /> },

@@ -2,10 +2,6 @@ import type { Db } from '../db/pool';
 import { ForbiddenError, NotFoundError } from './errors';
 import { Roles, type AuthUser } from './roles';
 
-/**
- * SQL fragment: recursive CTE "team(id)" = all direct and indirect reports of $<n>.
- * UNION (not UNION ALL) guarantees termination even if bad data ever contained a cycle.
- */
 export const teamCte = (managerParam: string) => `
   team(id) AS (
     SELECT id FROM employees WHERE manager_id = ${managerParam}
@@ -13,7 +9,6 @@ export const teamCte = (managerParam: string) => `
     SELECT e.id FROM employees e JOIN team t ON e.manager_id = t.id
   )`;
 
-/** Is `employeeId` a direct or indirect report of `managerId`? Walks UP from the employee (O(depth)). */
 export async function isInTeam(db: Db, managerId: number, employeeId: number): Promise<boolean> {
   const { rows } = await db.query(
     `WITH RECURSIVE chain(id) AS (
@@ -29,11 +24,6 @@ export async function isInTeam(db: Db, managerId: number, employeeId: number): P
 
 export type EmployeeView = 'FULL' | 'MANAGER';
 
-/**
- * Data-level authorization for reading one employee's data.
- * HR: anyone. Self: always. Manager role: only their direct/indirect reports. Otherwise 403.
- * Returns which view of the record the caller is entitled to.
- */
 export async function assertCanViewEmployee(db: Db, user: AuthUser, employeeId: number): Promise<EmployeeView> {
   const { rows } = await db.query('SELECT 1 FROM employees WHERE id = $1', [employeeId]);
   if (!rows.length) throw new NotFoundError('Employee');

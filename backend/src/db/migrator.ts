@@ -2,15 +2,6 @@ import fs from 'fs';
 import path from 'path';
 import { Client } from 'pg';
 
-/**
- * Minimal forward-only SQL migration runner.
- *
- * - Files in ./migrations named <timestamp>_<name>.sql are applied in lexical order.
- * - Only the "-- Up Migration" section is executed; "-- Down Migration" is kept for manual rollback.
- * - Each file runs in its own transaction and is recorded in schema_migrations.
- * - A session advisory lock ensures two app instances starting together don't both migrate.
- *   (Neon: use the DIRECT connection string - advisory session locks don't survive a transaction pooler.)
- */
 const MIGRATION_LOCK_KEY = 727_001;
 export const MIGRATIONS_DIR = path.resolve(__dirname, '../../migrations');
 

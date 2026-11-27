@@ -39,17 +39,17 @@ describe('role gates on every protected API', () => {
 
 describe('employee visibility is scoped by role (data-level checks)', () => {
   it('a Manager can read direct and indirect reports, but not employees outside the team', async () => {
-    const vikram = await login(users.manager); // manages Ananya, Rohan, Kavya
-    const arjun = await login(users.seniorManager); // manages Vikram (and indirectly his team), Sameer, Isha
+    const vikram = await login(users.manager);
+    const arjun = await login(users.seniorManager);
 
     expect((await vikram.get(`/api/employees/${await idOf('employees', 'EMP00005')}`)).status).toBe(200);
-    expect((await arjun.get(`/api/employees/${await idOf('employees', 'EMP00005')}`)).status).toBe(200); // indirect
+    expect((await arjun.get(`/api/employees/${await idOf('employees', 'EMP00005')}`)).status).toBe(200);
 
-    const outside = await vikram.get(`/api/employees/${await idOf('employees', 'EMP00008')}`); // Sameer reports to Arjun
+    const outside = await vikram.get(`/api/employees/${await idOf('employees', 'EMP00008')}`);
     expect(outside.status).toBe(403);
     expect(outside.body.error.code).toBe('OUT_OF_SCOPE');
 
-    expect((await vikram.get(`/api/employees/${await idOf('employees', 'EMP00003')}`)).status).toBe(403); // own manager
+    expect((await vikram.get(`/api/employees/${await idOf('employees', 'EMP00003')}`)).status).toBe(403);
   });
 
   it('never returns restricted personal fields to a Manager', async () => {
@@ -59,7 +59,6 @@ describe('employee visibility is scoped by role (data-level checks)', () => {
     for (const field of ['homeAddress', 'dateOfBirth', 'personalEmail', 'emergencyContactName', 'emergencyContactPhone']) {
       expect(res.body).not.toHaveProperty(field);
     }
-    // ...but the employee themself and HR do see them
     const self = await (await login(users.employee)).get('/api/employees/me');
     expect(self.body.homeAddress).toEqual(expect.any(String));
     const hr = await (await login(users.hrAdmin)).get(`/api/employees/${await idOf('employees', 'EMP00005')}`);

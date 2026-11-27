@@ -39,7 +39,6 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   );
 }
 
-/** Renders loading / error / empty / content consistently for a query. */
 export function QueryState<T>({
   query, empty, isEmpty, children,
 }: {
